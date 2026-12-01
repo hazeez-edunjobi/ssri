@@ -332,8 +332,8 @@ test.describe("SSRI dashboard smoke", () => {
     });
     await expect(page.getByTestId("assess-result-body")).toBeVisible();
     await expect(page.getByText("assess-test-modal")).toBeVisible();
-    await expect(page.getByTestId("assess-fixture-banner")).toContainText(
-      "Research / fixture model",
+    await expect(page.getByTestId("assess-limitations-disclosure")).toContainText(
+      "not independently validated",
     );
     await expect(page.getByTestId("assess-hazard-subsidence")).toContainText(
       "42.0%",

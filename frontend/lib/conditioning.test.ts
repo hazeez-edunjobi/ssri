@@ -47,7 +47,7 @@ test("buildConditioningGroups always exposes overburden and lineaments", () => {
   assert.equal(overburden.supportedInProduct, true);
   assert.equal(overburden.availableAtLocation, false);
   assert.equal(overburden.usedInThisAssessment, false);
-  assert.match(overburden.usageNote, /Not included in this assessment/i);
+  assert.match(overburden.usageNote, /Not available in the feature stack/i);
 
   const density = groups[1].metrics.find((m) => m.key === "lineament_density");
   assert.ok(density);
@@ -62,7 +62,7 @@ test("buildConditioningGroups always exposes overburden and lineaments", () => {
   assert.equal(distance.valueText, "42.500");
   assert.match(distance.unit || "", /m/);
   assert.equal(distance.usedInThisAssessment, true);
-  assert.match(distance.usageNote, /Present in this assessment/i);
+  assert.match(distance.usageNote, /Included in the feature stack/i);
 });
 
 test("missing conditioning_features still yields visible unavailable groups", () => {
@@ -124,7 +124,7 @@ test("catalogue overlay values are not marked as inference inputs", () => {
   const thickness = groups[0].metrics[0];
   assert.equal(thickness.availableAtLocation, true);
   assert.equal(thickness.usedInThisAssessment, false);
-  assert.match(thickness.usageNote, /not injected/i);
+  assert.match(thickness.usageNote, /geological context only/i);
 });
 
 test("geologicalContextLines surfaces dataset-derived orientation without inventing hazards", () => {
@@ -141,7 +141,9 @@ test("geologicalContextLines surfaces dataset-derived orientation without invent
       },
     ],
   });
-  assert.ok(lines.some((l) => /NW–SE|NW-SE/i.test(l) && /NOT_VALIDATED/i.test(l)));
+  assert.ok(
+    lines.some((l) => /NW–SE|NW-SE/i.test(l) && /not confirmed faults/i.test(l)),
+  );
   assert.ok(lines.some((l) => /sedimentary/i.test(l)));
   assert.ok(!lines.some((l) => /Predominantly NE-SW structural trends/i.test(l)));
 });

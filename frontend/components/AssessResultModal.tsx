@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Download, Gauge, X } from "lucide-react";
+import { Download, X } from "lucide-react";
 import {
   downloadAssessmentSpatialOutput,
   type AssessResponse,
@@ -30,14 +30,6 @@ const HAZARD_PALETTE = ["#2D6A4F", "#9C6644", "#40916C", "#3EA6FF", "#6B7A71"];
 
 function colorFor(index: number): string {
   return HAZARD_PALETTE[index % HAZARD_PALETTE.length];
-}
-
-function tierClass(tier: string | undefined): string {
-  if (!tier) return "text-stone";
-  if (tier.includes("Extrapolation")) return "text-amber-800";
-  if (tier === "High") return "text-emerald";
-  if (tier === "Moderate") return "text-leaf";
-  return "text-stone";
 }
 
 function gateTone(gate: string | null | undefined): string {
@@ -94,6 +86,8 @@ type AssessResultModalProps = {
   loadingProgress?: BackendAssessmentProgress | null;
   /** Client-confirmed assess request phase (live sync POST). */
   executionPhase?: AssessmentClientPhase;
+  /** Capture AOI map imagery for the composed PNG when the dashboard map is ready. */
+  captureAoiMapImage?: () => Promise<CanvasImageSource | null>;
   onClose: () => void;
   onViewMap: () => void;
 };
@@ -111,6 +105,7 @@ export function AssessResultModal({
   onCancelLoading,
   loadingProgress = null,
   executionPhase = "awaiting_response",
+  captureAoiMapImage,
   onClose,
   onViewMap,
 }: AssessResultModalProps) {
@@ -118,6 +113,7 @@ export function AssessResultModal({
   const onCloseRef = useRef(onClose);
   const [geotiffBusy, setGeotiffBusy] = useState(false);
   const [geotiffError, setGeotiffError] = useState<string | null>(null);
+  const [pngBusy, setPngBusy] = useState(false);
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
@@ -151,17 +147,33 @@ export function AssessResultModal({
   if (!open) return null;
 
   const downloadReport = () => {
-    if (!result) return;
-    void downloadAssessmentReportPng({
-      result,
-      locationLabel,
-      point: point ?? null,
-      projectedPoint: projectedPoint ?? null,
-      settings: settings ?? null,
-      presentationDemo,
-    }).catch(() => {
-      // Keep UI quiet; modal already surfaces assessment errors elsewhere.
-    });
+    if (!result || pngBusy) return;
+    setPngBusy(true);
+    void (async () => {
+      let aoiMapImage: CanvasImageSource | null = null;
+      try {
+        if (captureAoiMapImage) {
+          aoiMapImage = await captureAoiMapImage();
+        }
+      } catch {
+        aoiMapImage = null;
+      }
+      try {
+        await downloadAssessmentReportPng({
+          result,
+          locationLabel,
+          point: point ?? null,
+          projectedPoint: projectedPoint ?? null,
+          settings: settings ?? null,
+          presentationDemo,
+          aoiMapImage,
+        });
+      } catch {
+        // Keep UI quiet; modal already surfaces assessment errors elsewhere.
+      } finally {
+        setPngBusy(false);
+      }
+    })();
   };
 
   return (
@@ -210,7 +222,7 @@ export function AssessResultModal({
                   className="inline-block font-mono text-[10px] uppercase tracking-widest text-stone"
                   data-testid="assess-not-validated"
                 >
-                  NOT_VALIDATED · relative susceptibility ranking
+                  Research preview · not scientifically validated
                 </span>
               )}
             </div>
@@ -275,44 +287,38 @@ export function AssessResultModal({
 
         {!loading && result && (
           <div className="mt-4 space-y-3" data-testid="assess-result-body">
-            <p className="flex items-center gap-2 text-xs uppercase tracking-widest text-stone">
-              <Gauge className="h-3.5 w-3.5" /> {result.model_version} · {result.request_id}
-            </p>
-            {result.is_fixture_checkpoint && (
-              <p
-                className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
-                data-testid="assess-fixture-banner"
-              >
-                Research / fixture model
+            <div
+              className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950"
+              data-testid="assess-limitations-disclosure"
+            >
+              <p className="font-medium">Methodology and limitations</p>
+              <p className="mt-1 leading-relaxed">
+                Scores are relative susceptibility rankings inside the model domain —
+                not calibrated hazard probabilities. Scientific status: not independently
+                validated
+                {/synthetic/i.test(String(result.checkpoint_dataset_name || ""))
+                  ? "; active checkpoint was trained on a synthetic rehearsal corpus"
+                  : ""}
+                {!result.domain_similarity_calibrated
+                  ? "; domain similarity is uncalibrated"
+                  : ""}
+                .
+                {result.is_fixture_checkpoint
+                  ? " This run used a demonstration checkpoint for pipeline checks only."
+                  : ""}
+              </p>
+              <p className="mt-1 font-mono text-[10px] text-amber-900/80">
+                {result.checkpoint_id || result.model_version}
                 {result.checkpoint_dataset_name
-                  ? ` (${result.checkpoint_dataset_name})`
+                  ? ` · ${result.checkpoint_dataset_name}@${
+                      result.checkpoint_dataset_version ?? "—"
+                    }`
                   : ""}
-                . Live pipeline verification only — not a scientifically validated
-                production prediction.
-              </p>
-            )}
-            {!result.domain_similarity_calibrated && (
-              <p className="text-[11px] text-stone">
-                Domain similarity is not calibrated. Confidence tiers do not reflect
-                domain shift.
-              </p>
-            )}
-            <p className="font-mono text-[10px] text-stone">
-              checkpoint sha256 {result.checkpoint_sha256.slice(0, 16)}…
-              {result.checkpoint_dataset_name
-                ? ` · dataset ${result.checkpoint_dataset_name}@${
-                    result.checkpoint_dataset_version ?? "?"
-                  }`
-                : ""}
-            </p>
-            {result.channel_schema_version && (
-              <p className="font-mono text-[10px] text-stone" data-testid="assess-schema">
-                schema {result.channel_schema_version}
-                {result.channel_names?.length
-                  ? ` · ${result.channel_names.length} channels`
+                {result.checkpoint_sha256
+                  ? ` · ${result.checkpoint_sha256.slice(0, 12)}…`
                   : ""}
               </p>
-            )}
+            </div>
 
             {result.hazard_profiles.map((profile, index) => {
               const score = scoreOf(profile);
@@ -351,30 +357,18 @@ export function AssessResultModal({
                       />
                     </div>
                   )}
-                  {(profile.gate_status || profile.status) && (
-                    <p className={`mt-2 text-xs ${gateTone(profile.gate_status)}`}>
-                      Gate: {profile.gate_status ?? "—"}
-                      {profile.status ? ` · ${profile.status}` : ""}
-                    </p>
-                  )}
                   {!showScore && profile.reason && (
                     <p className="mt-1 text-xs text-stone" data-testid="assess-hazard-reason">
                       {profile.reason}
                     </p>
                   )}
-                  {profile.confidence_tier && (
-                    <p className={`mt-2 text-xs ${tierClass(profile.confidence_tier)}`}>
-                      Model confidence: {profile.confidence_tier}
-                      <span className="text-stone"> (not hazard severity)</span>
-                      {result.domain_similarity_calibrated &&
-                      profile.domain_similarity_score != null
-                        ? ` · domain ${profile.domain_similarity_score.toFixed(3)}`
-                        : " · domain uncalibrated"}
+                  {profile.gate_status && profile.gate_status !== "evaluated" && (
+                    <p className={`mt-2 text-xs ${gateTone(profile.gate_status)}`}>
+                      Coverage: {profile.gate_status.replaceAll("_", " ")}
                     </p>
                   )}
                   {(() => {
                     const intervals = presentHazardIntervals(profile);
-                    // Omit unavailable Monte Carlo CIs from the primary client view.
                     if (intervals.kind === "unavailable") return null;
                     return (
                       <p
@@ -390,13 +384,6 @@ export function AssessResultModal({
                     <p className="mt-1 text-[11px] text-stone" data-testid="assess-hazard-drivers">
                       Contributing features: {profile.primary_drivers.join(", ")}
                     </p>
-                  )}
-                  {profile.limitations && profile.limitations.length > 0 && (
-                    <ul className="mt-1 list-disc pl-4 text-[11px] text-stone">
-                      {profile.limitations.map((item) => (
-                        <li key={item}>{item}</li>
-                      ))}
-                    </ul>
                   )}
                 </div>
               );
@@ -422,12 +409,11 @@ export function AssessResultModal({
                   data-testid="assess-geological-context"
                 >
                   <p className="text-sm font-medium text-bark">
-                    Geological context (magnetic interpretation)
+                    Geological context
                   </p>
                   <p className="mt-0.5 text-[11px] text-stone">
-                    Publication-guided themes from intersecting TMI catalogue footprints.
-                    Not confirmed faults, not overburden thickness, not hazard scores.
-                    Status remains NOT_VALIDATED.
+                    Magnetic interpretation themes from intersecting survey footprints.
+                    Not confirmed faults and not hazard scores.
                   </p>
                   <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-bark">
                     {geologicalContextLines(result.conditioning_features).map((line) => (
@@ -468,22 +454,6 @@ export function AssessResultModal({
                               ? ` · expected unit: ${metric.unit}`
                               : ""}
                         </p>
-                        <p
-                          className="mt-1 font-mono text-[10px] text-stone"
-                          data-testid={`assess-conditioning-usage-${metric.key}`}
-                        >
-                          In product: {metric.supportedInProduct ? "yes (schema v2)" : "no"}
-                          {" · "}
-                          At sample cell:{" "}
-                          {metric.availableAtLocation
-                            ? "measured"
-                            : metric.status === "nodata"
-                              ? "NoData"
-                              : "not available"}
-                          {" · "}
-                          Used in this assessment:{" "}
-                          {metric.usedInThisAssessment ? "yes" : "no"}
-                        </p>
                         <p className="mt-1 text-[11px] text-stone">{metric.usageNote}</p>
                         {metric.reason ? (
                           <p className="mt-1 text-[11px] text-stone">{metric.reason}</p>
@@ -498,23 +468,14 @@ export function AssessResultModal({
                   {result.conditioning_features.notes[0]}
                 </p>
               )}
-              <p className="text-[11px] text-stone">
-                Unavailable or NoData is never shown as zero. A layer only counts as used
-                in this assessment when it is present in the feature stack with a finite
-                sample value.
-              </p>
             </div>
 
-            <p className="text-xs text-stone">{result.explanation}</p>
-            <p className="text-[11px] text-stone" data-testid="assess-uncertainty-disclosure">
-              Monte Carlo credible intervals appear only when the active checkpoint
-              supports them. Synthetic checkpoints, uncalibrated domain similarity, and
-              scientific status NOT_VALIDATED remain disclosed; scores are not calibrated
-              hazard probabilities.
-            </p>
+            {result.explanation ? (
+              <p className="text-xs text-stone">{result.explanation}</p>
+            ) : null}
             {result.notes.length > 0 && (
               <details className="text-[11px] text-stone">
-                <summary>Notes</summary>
+                <summary>Technical notes</summary>
                 <ul className="mt-1 list-disc pl-4">
                   {result.notes.map((note) => (
                     <li key={note}>{note}</li>
@@ -530,10 +491,12 @@ export function AssessResultModal({
             <button
               type="button"
               onClick={downloadReport}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-meadow px-3 py-2 text-xs text-bark"
+              disabled={pngBusy}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-meadow px-3 py-2 text-xs text-bark disabled:opacity-60"
               data-testid="assess-download-report"
             >
-              <Download className="h-3.5 w-3.5" /> Download PNG report
+              <Download className="h-3.5 w-3.5" />
+              {pngBusy ? "Preparing PNG…" : "Download PNG report"}
             </button>
           )}
           {!loading &&
@@ -576,9 +539,7 @@ export function AssessResultModal({
                 className="w-full text-[11px] text-stone"
                 data-testid="assess-geotiff-absent"
               >
-                No GeoTIFF artefact is available for this assessment. Enable “Produce
-                GeoTIFF” before running, or the assessment type may not generate spatial
-                output (for example demo mode).
+                No spatial GeoTIFF is available for this assessment.
               </p>
             )}
           {geotiffError ? (
@@ -590,19 +551,6 @@ export function AssessResultModal({
               {geotiffError}
             </p>
           ) : null}
-          {!loading &&
-            result?.spatial_output_url?.startsWith("http") &&
-            result.spatial_output_expires_seconds != null && (
-              <p className="w-full text-[11px] text-stone" data-testid="assess-geotiff-expiry">
-                Object-storage signed URL typically expires after{" "}
-                {result.spatial_output_expires_seconds}s
-                {result.spatial_output_crs ? ` · CRS ${result.spatial_output_crs}` : ""}
-                {result.spatial_output_georef_quality
-                  ? ` · georef ${result.spatial_output_georef_quality}`
-                  : ""}
-                . Prefer the authenticated Download GeoTIFF control for durable access.
-              </p>
-            )}
           <button
             type="button"
             onClick={onViewMap}

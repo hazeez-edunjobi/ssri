@@ -236,12 +236,23 @@ def _sample_lineaments_at_point(
         best = min(best, _point_segment_distance(x, y, x1, y1, x2, y2))
     density = length / area if area > 0 else None
     distance = best if best < float("inf") else None
+    density_reason = None
+    if density is None:
+        density_reason = "Density could not be computed."
+    elif float(density) == 0.0:
+        density_reason = (
+            f"No lineament length intersects the {window_m:.0f} m × {window_m:.0f} m "
+            "window centred on the AOI in the working projected CRS. "
+            "Survey-wide candidate lineament counts may still be non-zero. "
+            "Zero is a measured neighbourhood length, not a substitute for missing data."
+        )
     return {
         "density": {
             "status": "available" if density is not None else "nodata",
             "value": density,
             "unit": method.density_units,
-            "reason": None if density is not None else "Density could not be computed.",
+            "reason": density_reason,
+            "neighbourhood_window_m": window_m,
         },
         "distance": {
             "status": "available" if distance is not None else "nodata",
@@ -329,17 +340,9 @@ def enrich_conditioning_with_geological_catalogue(
                 or []
             )
             prov = rec.provenance or {}
+            # Orientation must come from this dataset's measured lineament
+            # geometries / statistics — never a hardcoded publication theme.
             orientation = _structural_orientation_for_dataset(storage, rec.geo_id)
-            # Abeokuta publication NE–SW note is reference-only when that preset applies.
-            if (
-                not orientation
-                and bool((prov or {}).get("abeokuta_tmi_preset_id"))
-            ):
-                orientation = (
-                    publication_comparison_notes().get(
-                        "abeokuta_publication_structural_theme_note"
-                    )
-                )
             tmi_contexts.append(
                 {
                     "geo_id": rec.geo_id,
@@ -459,18 +462,15 @@ def enrich_conditioning_with_geological_catalogue(
                 }
 
         # Candidate magnetic lineaments derived from TMI (not confirmed faults).
-        if (
-            is_tmi_measurement(mt)
-            and lineament_hit is None
-            and (rec.provenance or {}).get("candidate_lineaments")
-        ):
+        # Prefer derived GeoJSON when present even if provenance flag is stale.
+        if is_tmi_measurement(mt) and lineament_hit is None:
             working = storage.resolve_under(
-                rec.geo_id, "working/candidate_lineaments.geojson"
+                rec.geo_id,
+                "working/derived/lineaments/candidate_lineaments.geojson",
             )
             if working is None or not working.exists():
                 working = storage.resolve_under(
-                    rec.geo_id,
-                    "working/derived/lineaments/candidate_lineaments.geojson",
+                    rec.geo_id, "working/candidate_lineaments.geojson"
                 )
             working_crs = rec.working_crs or (rec.provenance or {}).get("processing_crs")
             if working and working.exists() and working_crs:
@@ -595,8 +595,9 @@ def enrich_conditioning_with_geological_catalogue(
     else:
         reason = (
             "No activated lineament vector dataset covers this AOI. "
-            "Magnetic NE–SW structural themes (when present) are geological context only "
-            "and are not converted into fabricated lineament geometries."
+            "Magnetic structural orientation themes (when present) are geological "
+            "context derived from candidate lineament azimuths on covering TMI "
+            "surveys only, and are not converted into fabricated lineament geometries."
         )
         overlay["layers"].setdefault(
             "lineament_density",

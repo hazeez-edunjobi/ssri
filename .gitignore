@@ -90,6 +90,8 @@ poc/release_shell/outputs/frontend_rehearsal/
 
 # Local handover acceptance scratch
 model/_handover_tmp/
+frontend/tmp/
+frontend/scripts/renderAssessmentReportPng.mts
 
 # Local runtime outputs (assessments, geological originals/derived, checkpoints)
 data/outputs/

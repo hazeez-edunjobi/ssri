@@ -1411,7 +1411,7 @@ function AssessmentWorkspace() {
             <p className="mt-1 text-[10px] text-stone">
               {presentationDemo
                 ? "Assessment Preview (development opt-in only) uses curated catalogue scenarios — not live inference. Production builds never enable this path."
-                : "Assessments require a promoted Stage 2.5 (13-channel) checkpoint. A healthy API or readiness response is not scientific validation. Schema-v2 stacks are not used for live map assessment. Scientific status remains NOT_VALIDATED until independently verified."}
+                : "Assessments require a promoted production checkpoint. API health does not imply scientific validation."}
             </p>
             {!presentationDemo && registryReadyDetail && (
               <p
@@ -1571,10 +1571,8 @@ function AssessmentWorkspace() {
               </p>
             )}
           <p className="mt-2 text-[11px] text-stone">
-            Live map assessments use the Stage 2.5 v1 (13-channel) stack. Lineaments and
-            overburden appear in results as available/unavailable analytics; they are only
-            used in inference when present in a schema-v2 offline stack. Scores remain
-            NOT_VALIDATED.
+            Lineament and overburden values appear as supporting analytics. They affect
+            scores only when already present in the assessed feature stack.
           </p>
 
           <ProductCapabilities variant="panel" className="mt-4" />
@@ -1687,6 +1685,22 @@ function AssessmentWorkspace() {
         settings={shellSettings}
         onCancelLoading={cancelAssess}
         executionPhase={assessPhase}
+        captureAoiMapImage={async () => {
+          const map = mapRef.current;
+          if (!map) return null;
+          try {
+            // Wait one frame so markers / AOI layers settle before capture.
+            await new Promise<void>((resolve) => {
+              map.once("idle", () => resolve());
+              map.triggerRepaint();
+              window.setTimeout(() => resolve(), 400);
+            });
+            const canvas = map.getCanvas();
+            return canvas && canvas.width > 0 ? canvas : null;
+          } catch {
+            return null;
+          }
+        }}
         loadingProgress={
           loading
             ? {

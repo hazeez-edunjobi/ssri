@@ -163,20 +163,14 @@ export function buildConditioningGroups(
     let usageNote: string;
     if (layer.used_in_inference === false || layer.source === "geological_catalogue") {
       usageNote =
-        "Catalogue / overlay analytics only — not injected into the live 13-channel " +
-        "Stage 2.5 inference tensor for this assessment.";
+        "Shown for geological context only — not used as an input to this assessment score.";
     } else if (usedInThisAssessment) {
-      usageNote =
-        "Present in this assessment feature stack at the sample cell. " +
-        "It is a conditioning channel, not a hazard score.";
+      usageNote = "Included in the feature stack for this assessment.";
     } else if (layer.status === "nodata") {
       usageNote =
-        "Channel exists in the stack but this cell is NoData — not treated as zero and " +
-        "not used as a finite measurement for this location.";
+        "NoData at this cell — not treated as zero and not used as a measurement.";
     } else {
-      usageNote =
-        "Not included in this assessment's feature stack, so it was not used by this " +
-        "prediction. Live AOI uses Stage 2.5 v1 (13 channels) unless you assess a schema-v2 offline stack.";
+      usageNote = "Not available in the feature stack used for this assessment.";
     }
     return {
       key,
@@ -207,14 +201,14 @@ export function buildConditioningGroups(
       id: "overburden",
       title: "Overburden thickness",
       subtitle:
-        "Supported in SSRI schema v2. Thickness only when available. Depth-to-interface is not auto-converted and is never shown as zero when missing.",
+        "Shown only when independent thickness data are available. Missing values are never displayed as zero.",
       metrics: overburdenKeys.map((k) => toMetric(k, resolved[k])),
     },
     {
       id: "lineaments",
       title: "Lineaments",
       subtitle:
-        "Supported in SSRI schema v2 (density and distance). Live AOI acquisition (v1) does not download lineaments.",
+        "Local density and distance at the assessment location. Catalogue-wide lineament counts may differ.",
       metrics: lineamentKeys.map((k) => toMetric(k, resolved[k])),
     },
   ];
@@ -255,7 +249,7 @@ export function geologicalContextLines(
     const name = item.display_name || item.geo_id || "catalogue dataset";
     if (item.structural_orientation_theme) {
       lines.push(
-        `${name}: ${item.structural_orientation_theme} (${item.scientific_validation_status || "NOT_VALIDATED"}; not confirmed faults).`,
+        `${name}: ${item.structural_orientation_theme} (candidate structures — not confirmed faults).`,
       );
     }
     for (const theme of item.published_interpretation_themes || []) {

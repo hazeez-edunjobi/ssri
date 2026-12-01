@@ -495,6 +495,8 @@ def assess_endpoint(
     )
     dataset_name, dataset_version = dataset_manifest_fields(payload)
     is_fixture = enforce_fixture_checkpoint_policy(dataset_name)
+    # Honesty only: SYNTHETIC-* rehearsal corpora are not E2E fixture names, but
+    # the training corpus is synthetic and must be disclosed separately.
 
     model_config = payload.get("model_config") or {}
     expected_channels = int(model_config.get("in_channels") or CHANNEL_COUNT)
@@ -716,6 +718,21 @@ def assess_endpoint(
         f"is_fixture_checkpoint={str(is_fixture).lower()}",
         *notes_uncertainty,
     ]
+    if dataset_name:
+        notes.append(f"checkpoint_dataset_name={dataset_name}")
+    if dataset_version:
+        notes.append(f"checkpoint_dataset_version={dataset_version}")
+    # Prefer explicit registry model id, else checkpoint stem for report identity.
+    report_checkpoint_id = body.model_id or (
+        checkpoint_path.stem if release_shell_enabled() else checkpoint_path.name
+    )
+    if report_checkpoint_id:
+        notes.append(f"checkpoint_id={report_checkpoint_id}")
+    if dataset_name and "SYNTHETIC" in str(dataset_name).upper():
+        notes.append(
+            "training_corpus=synthetic "
+            "(dataset name contains SYNTHETIC; not an E2E fixture gate)"
+        )
 
     if release_shell_enabled():
         notes.extend(
@@ -858,7 +875,7 @@ def assess_endpoint(
         domain_similarity_calibrated=domain.calibrated,
         channel_schema_version=schema_version,
         channel_names=schema_names or advertised_names,
-        checkpoint_id=checkpoint_path.stem if release_shell_enabled() else None,
+        checkpoint_id=report_checkpoint_id or checkpoint_path.stem,
         evaluation_summary=evaluation_summary,
         location_provenance=location_provenance,
         conditioning_features=conditioning_features,
