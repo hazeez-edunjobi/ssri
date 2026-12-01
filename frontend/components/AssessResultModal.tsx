@@ -15,7 +15,7 @@ import {
 } from "@/lib/conditioning";
 import { ASSESSMENT_PREVIEW_LABEL } from "@/lib/activeModelStatus";
 import { PresentationDemoProgress } from "@/components/PresentationDemoProgress";
-import { buildAssessmentReportHtml } from "@/lib/report";
+import { downloadAssessmentReportPng } from "@/lib/assessmentReportPng";
 import { presentHazardIntervals } from "@/lib/uncertaintyIntervals";
 import { AssessmentExecutionLoader } from "@/components/AssessmentExecutionLoader";
 import { Loader } from "@/components/ui/loader";
@@ -152,23 +152,16 @@ export function AssessResultModal({
 
   const downloadReport = () => {
     if (!result) return;
-    const html = buildAssessmentReportHtml({
+    void downloadAssessmentReportPng({
       result,
       locationLabel,
       point: point ?? null,
       projectedPoint: projectedPoint ?? null,
       settings: settings ?? null,
       presentationDemo,
+    }).catch(() => {
+      // Keep UI quiet; modal already surfaces assessment errors elsewhere.
     });
-    const blob = new Blob([html], { type: "text/html" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `ssri-assessment-${result.assessment_id}.html`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
   };
 
   return (
@@ -381,16 +374,8 @@ export function AssessResultModal({
                   )}
                   {(() => {
                     const intervals = presentHazardIntervals(profile);
-                    if (intervals.kind === "unavailable") {
-                      return (
-                        <p
-                          className="mt-1 text-[11px] text-stone"
-                          data-testid="assess-hazard-ci-unavailable"
-                        >
-                          Confidence intervals unavailable: {intervals.reason}
-                        </p>
-                      );
-                    }
+                    // Omit unavailable Monte Carlo CIs from the primary client view.
+                    if (intervals.kind === "unavailable") return null;
                     return (
                       <p
                         className="mt-1 font-mono text-[11px] text-stone"
@@ -521,6 +506,12 @@ export function AssessResultModal({
             </div>
 
             <p className="text-xs text-stone">{result.explanation}</p>
+            <p className="text-[11px] text-stone" data-testid="assess-uncertainty-disclosure">
+              Monte Carlo credible intervals appear only when the active checkpoint
+              supports them. Synthetic checkpoints, uncalibrated domain similarity, and
+              scientific status NOT_VALIDATED remain disclosed; scores are not calibrated
+              hazard probabilities.
+            </p>
             {result.notes.length > 0 && (
               <details className="text-[11px] text-stone">
                 <summary>Notes</summary>
@@ -542,7 +533,7 @@ export function AssessResultModal({
               className="inline-flex items-center gap-1.5 rounded-lg border border-meadow px-3 py-2 text-xs text-bark"
               data-testid="assess-download-report"
             >
-              <Download className="h-3.5 w-3.5" /> Download report
+              <Download className="h-3.5 w-3.5" /> Download PNG report
             </button>
           )}
           {!loading &&

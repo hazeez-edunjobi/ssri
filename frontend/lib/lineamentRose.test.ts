@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { buildRosePetals, roseBinsFromAzimuths } from "./lineamentRose.ts";
+import {
+  buildRosePetals,
+  describeOrientationFromAzimuths,
+  orientationSectorLabel,
+  roseBinsFromAzimuths,
+} from "./lineamentRose.ts";
 
 describe("lineamentRose", () => {
   it("bins undirected azimuths into 15° sectors", () => {
@@ -24,5 +29,14 @@ describe("lineamentRose", () => {
     assert.equal(maxCount, 2);
     assert.equal(petals.length, 2); // mirrored pair
     assert.match(petals[0].path, /^M /);
+  });
+
+  it("describes orientation from azimuths without hardcoding Abeokuta NE-SW", () => {
+    assert.equal(orientationSectorLabel(130), "NW–SE");
+    const theme = describeOrientationFromAzimuths([120, 125, 130, 135, 140]);
+    assert.ok(theme);
+    assert.match(theme!, /NW–SE/);
+    assert.match(theme!, /circular mean/);
+    assert.doesNotMatch(theme!, /Predominantly NE-SW structural trends/);
   });
 });

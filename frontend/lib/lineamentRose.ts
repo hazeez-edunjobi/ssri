@@ -8,6 +8,47 @@ export type RoseBin = {
   count: number;
 };
 
+/** Undirected sector label from a circular-mean azimuth (0–180°). */
+export function orientationSectorLabel(circularMeanDeg: number): string {
+  const mean = ((circularMeanDeg % 180) + 180) % 180;
+  const sectors: Array<[number, string]> = [
+    [0, "N–S"],
+    [45, "NE–SW"],
+    [90, "E–W"],
+    [135, "NW–SE"],
+    [180, "N–S"],
+  ];
+  let best = "N–S";
+  let bestDist = 180;
+  for (const [centre, label] of sectors) {
+    const d = Math.min(Math.abs(mean - centre), 180 - Math.abs(mean - centre));
+    if (d < bestDist) {
+      bestDist = d;
+      best = label;
+    }
+  }
+  return best;
+}
+
+/** Human-readable orientation from measured azimuths — never a hardcoded publication theme. */
+export function describeOrientationFromAzimuths(azimuths: number[]): string | null {
+  const valid = azimuths.filter((a) => Number.isFinite(a));
+  if (!valid.length) return null;
+  const doubled = valid.map((a) => (((a % 180) + 180) % 180) * 2 * (Math.PI / 180));
+  const sinMean = doubled.reduce((s, x) => s + Math.sin(x), 0) / doubled.length;
+  const cosMean = doubled.reduce((s, x) => s + Math.cos(x), 0) / doubled.length;
+  let mean = (0.5 * Math.atan2(sinMean, cosMean) * 180) / Math.PI;
+  mean = ((mean % 180) + 180) % 180;
+  const bins = roseBinsFromAzimuths(valid, 15);
+  const dominant = bins.reduce((a, b) => (b.count > a.count ? b : a), bins[0]);
+  const sector = orientationSectorLabel(mean);
+  return (
+    `Candidate magnetic lineaments trend ≈ ${sector} ` +
+    `(circular mean ${mean.toFixed(0)}°) dominant rose bin ` +
+    `${dominant.binStartDeg}–${dominant.binEndDeg}° n=${valid.length}`
+  );
+}
+
 export function roseBinsFromAzimuths(
   azimuths: number[],
   binWidthDeg = 15,

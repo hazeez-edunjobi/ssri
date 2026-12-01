@@ -111,7 +111,27 @@ def _seed_lineaments(root: Path) -> str:
 
 
 def test_tmi_context_attached_without_claiming_overburden(tmp_path: Path) -> None:
-    _seed_tmi_dataset(tmp_path)
+    geo_id = _seed_tmi_dataset(tmp_path)
+    # Dataset-derived orientation (not a hardcoded Abeokuta publication theme).
+    storage = build_geological_storage(tmp_path)
+    lin_dir = storage.dataset_dir(geo_id) / "working" / "derived" / "lineaments"
+    lin_dir.mkdir(parents=True, exist_ok=True)
+    (lin_dir / "lineament_extraction_qc.json").write_text(
+        json.dumps(
+            {
+                "statistics": {
+                    "n_lineaments": 12,
+                    "circular_mean_azimuth_deg": 48.0,
+                    "dominant_bin_deg": [45.0, 60.0],
+                    "structural_orientation_theme": (
+                        "Candidate magnetic lineaments trend ≈ NE–SW "
+                        "(circular mean 48°) dominant rose bin 45–60° n=12"
+                    ),
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
     base = sample_conditioning_features(torch.zeros(1, CHANNEL_COUNT, 4, 4))
     enriched = enrich_conditioning_with_geological_catalogue(
         base,
@@ -122,7 +142,10 @@ def test_tmi_context_attached_without_claiming_overburden(tmp_path: Path) -> Non
     ctx = enriched.get("geological_context") or []
     assert len(ctx) == 1
     assert ctx[0]["not_overburden_thickness"] is True
-    assert "NE-SW" in (ctx[0].get("structural_orientation_theme") or "")
+    theme = ctx[0].get("structural_orientation_theme") or ""
+    assert "NE–SW" in theme or "NE-SW" in theme
+    assert "circular mean" in theme.lower() or "n=12" in theme
+    assert "Predominantly NE-SW structural trends" not in theme
     ob = enriched["layers"]["overburden_thickness"]
     assert ob["status"] == "unavailable"
     assert "TMI" in (ob.get("reason") or "")

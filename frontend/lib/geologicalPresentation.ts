@@ -53,22 +53,31 @@ const CARD_ORDER = [
 ] as const;
 
 const FRIENDLY_TITLES: Record<string, string> = {
-  tmi: "Magnetic field",
-  gaussian: "Smoothed",
+  tmi: "Total magnetic intensity (TMI)",
+  gaussian: "Smoothed TMI",
   analytic_signal: "Analytic signal",
-  first_horizontal_derivative: "Edge strength (THG)",
-  first_vertical_derivative: "Vertical derivative",
+  first_horizontal_derivative: "Total horizontal gradient (THG)",
+  total_horizontal_derivative: "Total horizontal derivative (THD)",
+  first_vertical_derivative: "First vertical derivative (FVD)",
   rte: "Reduction to equator",
-  tilt_derivative: "Tilt derivative",
+  tilt_derivative: "Tilt derivative (TDR)",
   radially_averaged_power_spectrum: "Power spectrum",
+  spectral_depth: "Spector–Grant spectral depth",
   candidate_lineament_extraction: "Candidate lineaments",
+  depth_to_magnetic_sources: "SPI depth to magnetic sources",
 };
 
 const FRIENDLY_BLURBS: Record<string, string> = {
-  tmi: "Original readings gridded for map display.",
-  gaussian: "Fine detail removed to show broader magnetic patterns.",
-  analytic_signal: "Highlights where magnetic sources sit beneath the survey.",
-  first_horizontal_derivative: "Shows sharp changes in the magnetic field.",
+  tmi: "Original TMI readings gridded for map display (nT).",
+  gaussian: "Smoothed TMI — fine detail removed for broader patterns.",
+  analytic_signal: "Highlights magnetic-source edges beneath the survey.",
+  first_horizontal_derivative: "Total horizontal gradient of the magnetic field.",
+  total_horizontal_derivative: "Total horizontal derivative magnitude.",
+  first_vertical_derivative: "Vertical rate of change of the magnetic field.",
+  tilt_derivative: "Tilt angle of the analytic signal (radians).",
+  spectral_depth: "Spector–Grant band depths from the radial power spectrum.",
+  depth_to_magnetic_sources:
+    "SPI raster of depth to magnetic sources — not automatically basement or overburden.",
 };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -88,11 +97,17 @@ function formatNumber(value: unknown, digits = 0): string | null {
 export function previewFilenameForProduct(product: MagneticProductEntry): string | null {
   if (!product.preview_exists) return null;
   if (product.operation === "tmi") return "tmi_preview.png";
-  if (product.operation === "radially_averaged_power_spectrum") {
+  if (
+    product.operation === "radially_averaged_power_spectrum" ||
+    product.operation === "spectral_depth"
+  ) {
     return "raps_preview.png";
   }
   if (product.operation === "candidate_lineament_extraction") {
     return "candidate_lineaments_preview.png";
+  }
+  if (product.operation === "depth_to_magnetic_sources") {
+    return "spi_depth_preview.png";
   }
   return `${product.operation}_preview.png`;
 }
@@ -103,7 +118,15 @@ export function geotiffFilenameForProduct(product: MagneticProductEntry): string
   if (product.operation === "candidate_lineament_extraction") {
     return "lineament_density.tif";
   }
-  if (product.operation === "radially_averaged_power_spectrum") return null;
+  if (
+    product.operation === "radially_averaged_power_spectrum" ||
+    product.operation === "spectral_depth"
+  ) {
+    return null;
+  }
+  if (product.operation === "depth_to_magnetic_sources") {
+    return "spi_depth.tif";
+  }
   return `${product.operation}.tif`;
 }
 

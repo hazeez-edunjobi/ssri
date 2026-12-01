@@ -127,20 +127,21 @@ test("catalogue overlay values are not marked as inference inputs", () => {
   assert.match(thickness.usageNote, /not injected/i);
 });
 
-test("geologicalContextLines surfaces NE-SW theme without inventing hazards", () => {
+test("geologicalContextLines surfaces dataset-derived orientation without inventing hazards", () => {
   const lines = geologicalContextLines({
     geological_context: [
       {
-        display_name: "Abeokuta TMI",
-        structural_orientation_theme: "Predominantly NE-SW structural trends",
+        display_name: "Client TMI survey",
+        structural_orientation_theme:
+          "Candidate magnetic lineaments trend ≈ NW–SE (circular mean 130°) dominant rose bin 120–135° n=18",
         scientific_validation_status: "NOT_VALIDATED",
         published_interpretation_themes: [
           "Low magnetic zones associated with sedimentary formations",
-          "Predominantly NE-SW structural trends",
         ],
       },
     ],
   });
-  assert.ok(lines.some((l) => /NE-SW/i.test(l) && /NOT_VALIDATED/i.test(l)));
+  assert.ok(lines.some((l) => /NW–SE|NW-SE/i.test(l) && /NOT_VALIDATED/i.test(l)));
   assert.ok(lines.some((l) => /sedimentary/i.test(l)));
+  assert.ok(!lines.some((l) => /Predominantly NE-SW structural trends/i.test(l)));
 });

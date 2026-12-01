@@ -86,7 +86,7 @@ describe("geologicalPresentation", () => {
     assert.equal(parsed.features.length, 1);
     assert.equal(parsed.features[0].lengthM, 4200);
     assert.equal(parsed.features[0].azimuthDeg, 45);
-    assert.equal(productDisplayTitle({ operation: "first_horizontal_derivative" }), "Edge strength (THG)");
+    assert.equal(productDisplayTitle({ operation: "first_horizontal_derivative" }), "Total horizontal gradient (THG)");
     const bins = directionBins(parsed.features);
     assert.ok(bins.some((b) => b.key === "NE" && b.count === 1));
   });

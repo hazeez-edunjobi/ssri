@@ -869,17 +869,17 @@ def write_preview_png(
 
     path.parent.mkdir(parents=True, exist_ok=True)
     data = np.ma.array(grid, mask=~mask)
-    fig, ax = plt.subplots(figsize=(6, 5), dpi=120)
+    fig, ax = plt.subplots(figsize=(8, 7), dpi=200)
     im = ax.imshow(data, cmap=cmap, origin="upper", aspect="equal")
-    ax.set_title(title, fontsize=10)
+    ax.set_title(title, fontsize=12)
     ax.set_xticks([])
     ax.set_yticks([])
     cbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
     if units:
-        cbar.set_label(units, fontsize=7)
-    cbar.ax.tick_params(labelsize=7)
+        cbar.set_label(units, fontsize=9)
+    cbar.ax.tick_params(labelsize=8)
     fig.tight_layout()
-    fig.savefig(path)
+    fig.savefig(path, dpi=200)
     plt.close(fig)
     return grid_stats(grid, mask)
 
@@ -1115,8 +1115,11 @@ def publication_comparison_notes() -> dict[str, Any]:
             "Low magnetic zones associated with sedimentary formations",
             "Intermediate magnetic zones associated with transition geology",
             "High magnetic zones associated with basement complex",
-            "Predominantly NE-SW structural trends",
         ],
+        "abeokuta_publication_structural_theme_note": (
+            "Abeokuta Sheet 260 publication discusses NE–SW structural trends as "
+            "contextual interpretation only — do not apply that theme to other surveys."
+        ),
         "not_ground_truth_labels": True,
         "not_hazard_labels": True,
     }

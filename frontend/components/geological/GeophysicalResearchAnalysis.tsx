@@ -8,7 +8,11 @@ import {
   runGeologicalResearchWorkflow,
 } from "@/lib/geologicalApi";
 import { measurementFamily } from "@/lib/geologicalPresentation";
-import { buildRosePetals, roseBinsFromAzimuths } from "@/lib/lineamentRose";
+import {
+  buildRosePetals,
+  describeOrientationFromAzimuths,
+  roseBinsFromAzimuths,
+} from "@/lib/lineamentRose";
 import type { LineamentFeature } from "@/lib/geologicalPresentation";
 
 type Props = {
@@ -59,6 +63,13 @@ export function GeophysicalResearchAnalysis({
       | undefined;
     return Array.isArray(comparison?.rows) ? comparison!.rows! : [];
   }, [depthEntry]);
+
+  const orientationTheme = useMemo(() => {
+    const az = lineamentFeatures
+      .map((f) => f.azimuthDeg)
+      .filter((v): v is number => typeof v === "number");
+    return describeOrientationFromAzimuths(az);
+  }, [lineamentFeatures]);
 
   const rose = useMemo(() => {
     const az = lineamentFeatures
@@ -202,6 +213,12 @@ export function GeophysicalResearchAnalysis({
               or CSV from the toolbar. Rose bins use 15° undirected sectors from
               measured azimuths.
             </p>
+            {orientationTheme ? (
+              <p className="mt-2 text-bark" data-testid="lineament-orientation-theme">
+                {orientationTheme}. Derived from this survey&apos;s azimuths — not a
+                hardcoded publication theme. Candidates are not confirmed faults.
+              </p>
+            ) : null}
           </div>
         </div>
       ) : (

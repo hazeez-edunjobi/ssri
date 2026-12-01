@@ -24,6 +24,9 @@ from ssri_model.geological.models import (
     canonicalize_measurement_type,
     is_tmi_measurement,
 )
+from ssri_model.geological.magnetic_lineament_extraction import (
+    describe_structural_orientation,
+)
 from ssri_model.geological.magnetic_processing import publication_comparison_notes
 from ssri_model.release_shell.lineaments import (
     DEFAULT_WINDOW_M,
@@ -34,6 +37,53 @@ from ssri_model.release_shell.lineaments import (
 )
 
 _ACTIVATED = frozenset({"reporting_only", "approved"})
+
+
+def _structural_orientation_for_dataset(storage: Any, geo_id: str) -> str | None:
+    """Load candidate-lineament orientation from this dataset's derived products."""
+    import json
+
+    derived = storage.dataset_dir(geo_id) / "working" / "derived" / "lineaments"
+    for name in (
+        "lineament_extraction_qc.json",
+        "candidate_lineaments_statistics.json",
+    ):
+        path = derived / name
+        if not path.is_file():
+            continue
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        stats = payload.get("statistics") if isinstance(payload, dict) else None
+        if not isinstance(stats, dict):
+            stats = payload if isinstance(payload, dict) else {}
+        theme = stats.get("structural_orientation_theme")
+        if isinstance(theme, str) and theme.strip():
+            return theme.strip()
+        return describe_structural_orientation(
+            circular_mean_deg=stats.get("circular_mean_azimuth_deg"),
+            dominant_bin_deg=stats.get("dominant_bin_deg"),
+            n_lineaments=stats.get("n_lineaments"),
+        )
+    # Fall back to processing_report on the dataset record when present.
+    try:
+        record = storage.get(geo_id)
+        proc = dict(record.processing_report or {})
+        lin = proc.get("candidate_lineaments") or proc.get("lineaments") or {}
+        stats = (lin.get("statistics") if isinstance(lin, dict) else None) or {}
+        if isinstance(stats, dict):
+            theme = stats.get("structural_orientation_theme")
+            if isinstance(theme, str) and theme.strip():
+                return theme.strip()
+            return describe_structural_orientation(
+                circular_mean_deg=stats.get("circular_mean_azimuth_deg"),
+                dominant_bin_deg=stats.get("dominant_bin_deg"),
+                n_lineaments=stats.get("n_lineaments"),
+            )
+    except Exception:
+        return None
+    return None
 
 
 def _point_in_bbox(
@@ -274,8 +324,22 @@ def enrich_conditioning_with_geological_catalogue(
 
         # Magnetic / TMI context — validated footprint is enough; do not require activation.
         if mt in {MEASUREMENT_TOTAL_MAGNETIC_INTENSITY, "tmi"} and validated:
-            themes = publication_comparison_notes()["published_interpretation_themes"]
+            themes = list(
+                publication_comparison_notes().get("published_interpretation_themes")
+                or []
+            )
             prov = rec.provenance or {}
+            orientation = _structural_orientation_for_dataset(storage, rec.geo_id)
+            # Abeokuta publication NE–SW note is reference-only when that preset applies.
+            if (
+                not orientation
+                and bool((prov or {}).get("abeokuta_tmi_preset_id"))
+            ):
+                orientation = (
+                    publication_comparison_notes().get(
+                        "abeokuta_publication_structural_theme_note"
+                    )
+                )
             tmi_contexts.append(
                 {
                     "geo_id": rec.geo_id,
@@ -289,13 +353,13 @@ def enrich_conditioning_with_geological_catalogue(
                     "scientific_validation_status": rec.scientific_validation_status
                     or "NOT_VALIDATED",
                     "published_interpretation_themes": themes,
-                    "structural_orientation_theme": themes[-1] if themes else None,
+                    "structural_orientation_theme": orientation,
                     "z_meaning": prov.get("z_meaning") or "total_magnetic_intensity",
                     "not_overburden_thickness": True,
                     "not_confirmed_faults_or_fractures": True,
                     "not_hazard_labels": True,
                     "source": prov.get("publication")
-                    or "publication-guided magnetic processing provenance",
+                    or "dataset-specific magnetic processing provenance",
                 }
             )
 
@@ -440,9 +504,17 @@ def enrich_conditioning_with_geological_catalogue(
             "geological_context=tmi_magnetic_interpretation:"
             + ",".join(c["geo_id"] for c in tmi_contexts)
         )
-        notes.append(
-            "structural_orientation_theme=Predominantly NE-SW (publication-guided; NOT_VALIDATED)"
-        )
+        themes_used = [
+            str(c.get("structural_orientation_theme"))
+            for c in tmi_contexts
+            if c.get("structural_orientation_theme")
+        ]
+        if themes_used:
+            notes.append(
+                "structural_orientation_theme="
+                + themes_used[0]
+                + " (dataset-derived; NOT_VALIDATED)"
+            )
 
     # Merge catalogue samples into overlay layers; only fill stack layers when unavailable.
     stack_ob = layers.get("overburden_thickness") or {}

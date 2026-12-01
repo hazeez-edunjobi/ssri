@@ -41,8 +41,9 @@ export function GeologicalProductCards({
     <section data-testid="geological-products">
       <h2 className="font-display text-lg text-bark">Geological products</h2>
       <p className="mt-1 text-sm text-stone">
-        Generated magnetic surfaces from this survey. Previews use authenticated
-        derived files from the API.
+        Generated magnetic surfaces from this survey. Download PNG previews (legend +
+        units) or analytical GeoTIFFs (CRS preserved). Controls appear only when the
+        file exists.
       </p>
       <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {products.map((product) => {
@@ -91,7 +92,7 @@ export function GeologicalProductCards({
                   </p>
                 </div>
               </button>
-              <div className="flex gap-2 border-t border-meadow/70 px-3 py-2">
+              <div className="flex flex-wrap gap-2 border-t border-meadow/70 px-3 py-2">
                 <button
                   type="button"
                   className="text-xs text-moss underline underline-offset-2"
@@ -99,14 +100,26 @@ export function GeologicalProductCards({
                 >
                   View on map
                 </button>
+                {preview && (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 text-xs text-stone hover:text-moss"
+                    data-testid={`download-png-${product.operation}`}
+                    onClick={() => onDownload(preview)}
+                  >
+                    <Download className="h-3 w-3" />
+                    Download PNG
+                  </button>
+                )}
                 {geotiff && (
                   <button
                     type="button"
                     className="inline-flex items-center gap-1 text-xs text-stone hover:text-moss"
+                    data-testid={`download-geotiff-${product.operation}`}
                     onClick={() => onDownload(geotiff)}
                   >
                     <Download className="h-3 w-3" />
-                    Download
+                    Download GeoTIFF
                   </button>
                 )}
               </div>

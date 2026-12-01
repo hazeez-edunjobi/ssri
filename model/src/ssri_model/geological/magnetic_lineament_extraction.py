@@ -364,9 +364,9 @@ def orientation_statistics(features: Sequence[dict[str, Any]]) -> dict[str, Any]
                 "median": float(np.median(lengths)) if lengths else None,
                 "total": float(np.sum(lengths)) if lengths else 0.0,
             },
-            "ne_sw_theme_note": (
-                "Publication-guided NE–SW structural theme is contextual only; "
-                "candidate azimuths are not validated faults."
+            "structural_orientation_theme": None,
+            "orientation_note": (
+                "No azimuths available; structural orientation is not inferred."
             ),
         }
     # Undirected circular mean: double angle
@@ -380,11 +380,17 @@ def orientation_statistics(features: Sequence[dict[str, Any]]) -> dict[str, Any]
         {"bin_start_deg": float(edges[i]), "bin_end_deg": float(edges[i + 1]), "count": int(hist[i])}
         for i in range(len(hist))
     ]
+    dominant_bin = [float(edges[dominant_i]), float(edges[dominant_i + 1])]
+    theme = describe_structural_orientation(
+        circular_mean_deg=mean,
+        dominant_bin_deg=dominant_bin,
+        n_lineaments=len(features),
+    )
     return {
         "n_lineaments": len(features),
         "mean_azimuth_deg": float(np.mean(az)),
         "circular_mean_azimuth_deg": round(mean, 2),
-        "dominant_bin_deg": [float(edges[dominant_i]), float(edges[dominant_i + 1])],
+        "dominant_bin_deg": dominant_bin,
         "rose_bins_15deg": rose,
         "length_m": {
             "count": len(lengths),
@@ -394,11 +400,59 @@ def orientation_statistics(features: Sequence[dict[str, Any]]) -> dict[str, Any]
             "median": float(np.median(lengths)),
             "total": float(np.sum(lengths)),
         },
-        "ne_sw_theme_note": (
-            "Publication-guided NE–SW (~45°) theme is contextual interpretation. "
-            "Compare rose bins qualitatively; do not claim confirmed fault mapping."
+        "structural_orientation_theme": theme,
+        "orientation_note": (
+            "Orientation derived from candidate magnetic lineament azimuths on this "
+            "survey (undirected 0–180°). Not confirmed faults; NOT_VALIDATED."
         ),
     }
+
+
+def describe_structural_orientation(
+    *,
+    circular_mean_deg: float | None,
+    dominant_bin_deg: list[float] | tuple[float, float] | None = None,
+    n_lineaments: int | None = None,
+) -> str | None:
+    """Describe undirected magnetic lineament trend from measured statistics.
+
+    Never hardcodes a publication NE–SW theme. Returns None when insufficient data.
+    """
+    if circular_mean_deg is None or not math.isfinite(float(circular_mean_deg)):
+        return None
+    mean = float(circular_mean_deg) % 180.0
+    # Map undirected azimuth to nearest cardinal/diagonal sector.
+    sectors = (
+        (0.0, "N–S"),
+        (45.0, "NE–SW"),
+        (90.0, "E–W"),
+        (135.0, "NW–SE"),
+        (180.0, "N–S"),
+    )
+    nearest_label = "N–S"
+    nearest_dist = 180.0
+    for centre, label in sectors:
+        d = abs(mean - centre)
+        d = min(d, 180.0 - d)
+        if d < nearest_dist:
+            nearest_dist = d
+            nearest_label = label
+    parts = [
+        f"Candidate magnetic lineaments trend ≈ {nearest_label}",
+        f"(circular mean {mean:.0f}°)",
+    ]
+    if (
+        dominant_bin_deg
+        and len(dominant_bin_deg) >= 2
+        and dominant_bin_deg[0] is not None
+        and dominant_bin_deg[1] is not None
+    ):
+        parts.append(
+            f"dominant rose bin {float(dominant_bin_deg[0]):.0f}–{float(dominant_bin_deg[1]):.0f}°"
+        )
+    if n_lineaments is not None:
+        parts.append(f"n={int(n_lineaments)}")
+    return " ".join(parts)
 
 
 def build_geojson(
@@ -716,7 +770,8 @@ def write_extraction_outputs(
             "100 m TMI gridding limits resolvable structure length and continuity.",
             "Percentile thresholding is heuristic; alternate thresholds change density.",
             "Skeletonisation can fragment or join nearby ridges.",
-            "Publication NE–SW theme is contextual, not independent field validation.",
+            "Orientation descriptions are derived from this survey's azimuth statistics, "
+            "not imported from another publication.",
         ],
         "additional_data_required_for_validation": [
             "Mapped fault/fracture inventories with CRS and confidence attributes",
