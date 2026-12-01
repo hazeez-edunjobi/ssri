@@ -389,6 +389,8 @@ export type MagneticProducts = {
     wavenumber_cycles_per_m?: number[];
     depth_interpretation?: Record<string, unknown>;
   } | null;
+  depth_to_magnetic_sources?: Record<string, unknown> | null;
+  independent_depth_surface?: Record<string, unknown> | null;
   scientific_validation_status?: string;
   tmi_statistics?: Record<string, unknown>;
   spatial?: Record<string, unknown>;
@@ -426,6 +428,32 @@ export async function listGeologicalMagnetic(geoId: string) {
   return geoGet<MagneticProducts>(`/datasets/${geoId}/magnetic`);
 }
 
+export type MapOverlayResponse = {
+  ok: boolean;
+  geo_id?: string;
+  operation: string;
+  geotiff_exists?: boolean;
+  map_png?: string;
+  map_png_relpath?: string | null;
+  units?: string | null;
+  statistics?: Record<string, unknown> | null;
+  width?: number;
+  height?: number;
+  source_crs?: string | null;
+  corners_wgs84?: [[number, number], [number, number], [number, number], [number, number]] | null;
+  bounds_wgs84?: [number, number, number, number] | null;
+  processing_bounds?: Record<string, number> | null;
+  error?: string | null;
+  note?: string;
+  scientific_validation_status?: string;
+};
+
+export async function fetchGeologicalMapOverlay(geoId: string, operation: string) {
+  return geoGet<MapOverlayResponse>(
+    `/datasets/${geoId}/map-overlay/${encodeURIComponent(operation)}`,
+  );
+}
+
 export async function runGeologicalMagnetic(
   geoId: string,
   body: {
@@ -439,12 +467,70 @@ export async function runGeologicalMagnetic(
     gaussian_std?: number;
     gaussian_mode?: string;
     rte_amplitude_clip?: number;
+    spectral_bands?: Array<Record<string, unknown>>;
   },
 ) {
   return geoPost<{
     dataset: GeologicalDataset;
     magnetic: Record<string, unknown>;
   }>(`/datasets/${geoId}/magnetic`, body);
+}
+
+export async function runGeologicalDepthAnalysis(
+  geoId: string,
+  body: {
+    methods?: string[];
+    structural_index?: number;
+    euler_window?: number;
+    euler_step?: number;
+    spectral_bands?: Array<Record<string, unknown>>;
+    max_depth_m?: number;
+    nodata?: number;
+  } = {},
+) {
+  return geoPost<{
+    dataset: GeologicalDataset;
+    depth_analysis: Record<string, unknown>;
+    scientific_validation_status: string;
+    terminology: string;
+    not_automatically_basement: boolean;
+    not_injected_into_assess: boolean;
+  }>(`/datasets/${geoId}/magnetic/depth-analysis`, body);
+}
+
+export async function runGeologicalResearchWorkflow(
+  geoId: string,
+  body: {
+    resolution?: number;
+    nodata?: number;
+    inclination_deg?: number;
+    declination_deg?: number;
+    gaussian_central_wavelength_m?: number;
+    gaussian_std?: number;
+    run_rte?: boolean;
+    run_lineaments?: boolean;
+    run_depth?: boolean;
+    structural_index?: number;
+  } = {},
+) {
+  return geoPost<{
+    dataset: GeologicalDataset;
+    research_workflow: Record<string, unknown>;
+    scientific_validation_status: string;
+    geo_id: string;
+  }>(`/datasets/${geoId}/magnetic/research-workflow`, body);
+}
+
+export async function runGeologicalDepthSurface(
+  geoId: string,
+  body: { resolution_m?: number; power?: number; nodata?: number } = {},
+) {
+  return geoPost<{
+    dataset: GeologicalDataset;
+    depth_surface: Record<string, unknown>;
+    scientific_validation_status: string;
+    not_from_tmi: boolean;
+  }>(`/datasets/${geoId}/depth-surface`, body);
 }
 
 /** Candidate magnetic lineaments — NOT confirmed faults; used_in_inference=false. */

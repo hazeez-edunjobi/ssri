@@ -151,7 +151,7 @@ def test_magnetic_ops_on_synthetic_projected_grid() -> None:
     zs_a = np.asarray(zs)
     grid, mask, meta = grid_points_to_array(xs_a, ys_a, zs_a, resolution=100.0)
     assert meta["fft_regularity_ok"] is True
-    params = merge_magnetic_params()
+    params = merge_magnetic_params(use_abeokuta_defaults=True)
     assert params["inclination_deg"] == 11.04
     rte, rte_meta = run_magnetic_operation(
         OPERATION_RTE,

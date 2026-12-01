@@ -96,7 +96,8 @@ class MagneticOperationBody(BaseModel):
         description=(
             "One of: tmi, rte, gaussian, analytic_signal, "
             "first_vertical_derivative, first_horizontal_derivative, "
-            "tilt_derivative, radially_averaged_power_spectrum"
+            "total_horizontal_derivative, tilt_derivative, "
+            "radially_averaged_power_spectrum, spectral_depth"
         ),
     )
     resolution: float | None = Field(
@@ -115,6 +116,39 @@ class MagneticOperationBody(BaseModel):
         default=None,
         description="Implementation stabilisation clip (not a publication parameter)",
     )
+    spectral_bands: list[dict[str, Any]] | None = None
+
+
+class DepthAnalysisBody(BaseModel):
+    methods: list[str] | None = Field(
+        default=None,
+        description="Subset of spectral_depth, euler_deconvolution, source_parameter_imaging",
+    )
+    structural_index: float = Field(1.0, ge=0.0, le=3.0)
+    euler_window: int = Field(7, ge=3, le=21)
+    euler_step: int = Field(3, ge=1, le=20)
+    spectral_bands: list[dict[str, Any]] | None = None
+    max_depth_m: float | None = Field(default=None, gt=0)
+    nodata: float = -9999.0
+
+
+class ResearchWorkflowBody(BaseModel):
+    resolution: float = Field(100.0, gt=0)
+    nodata: float = -9999.0
+    inclination_deg: float | None = None
+    declination_deg: float | None = None
+    gaussian_central_wavelength_m: float | None = None
+    gaussian_std: float | None = None
+    run_rte: bool = True
+    run_lineaments: bool = True
+    run_depth: bool = True
+    structural_index: float = Field(1.0, ge=0.0, le=3.0)
+
+
+class DepthSurfaceBody(BaseModel):
+    resolution_m: float = Field(100.0, gt=0)
+    power: float = Field(2.0, gt=0)
+    nodata: float = -9999.0
 
 
 class LineamentExtractBody(BaseModel):
@@ -360,6 +394,20 @@ def list_magnetic(
         return _error(exc, status=404 if exc.code == "DATASET_NOT_FOUND" else 400)
 
 
+@router.get("/datasets/{geo_id}/map-overlay/{operation}")
+def get_map_overlay(
+    geo_id: str,
+    operation: str,
+    service_config: ServiceConfig = Depends(get_service_config),
+    _principal: AuthenticatedPrincipal = Depends(require_manage_geological),
+) -> Any:
+    """WGS84 corners + chrome-free map PNG for a derived GeoTIFF (not a GeoTIFF itself)."""
+    try:
+        return _service(service_config).map_overlay(geo_id, operation)
+    except ManualTrainingError as exc:
+        return _error(exc, status=404 if getattr(exc, "code", "") == "DATASET_NOT_FOUND" else 400)
+
+
 @router.post("/datasets/{geo_id}/magnetic")
 def run_magnetic(
     geo_id: str,
@@ -380,6 +428,8 @@ def run_magnetic(
     overrides = {
         k: getattr(body, k) for k in param_keys if getattr(body, k) is not None
     }
+    if body.spectral_bands is not None:
+        overrides["spectral_bands"] = body.spectral_bands
     try:
         record, report = _service(service_config).run_magnetic_operation(
             geo_id,
@@ -391,6 +441,101 @@ def run_magnetic(
     except ManualTrainingError as exc:
         return _error(exc)
     return {"dataset": record.to_dict(), "magnetic": report}
+
+
+@router.post("/datasets/{geo_id}/magnetic/research-workflow")
+def run_magnetic_research_workflow(
+    geo_id: str,
+    body: ResearchWorkflowBody,
+    service_config: ServiceConfig = Depends(get_service_config),
+    _principal: AuthenticatedPrincipal = Depends(require_manage_geological),
+) -> Any:
+    """Run the reusable research pipeline for this dataset ID only.
+
+    Does not copy Abeokuta outputs. Original upload remains immutable.
+    """
+    try:
+        record, report = _service(service_config).run_research_workflow(
+            geo_id,
+            resolution=body.resolution,
+            nodata=body.nodata,
+            inclination_deg=body.inclination_deg,
+            declination_deg=body.declination_deg,
+            gaussian_central_wavelength_m=body.gaussian_central_wavelength_m,
+            gaussian_std=body.gaussian_std,
+            run_rte=body.run_rte,
+            run_lineaments=body.run_lineaments,
+            run_depth=body.run_depth,
+            structural_index=body.structural_index,
+        )
+    except ManualTrainingError as exc:
+        return _error(exc)
+    return {
+        "dataset": record.to_dict(),
+        "research_workflow": report,
+        "scientific_validation_status": "NOT_VALIDATED",
+        "geo_id": geo_id,
+    }
+
+
+@router.post("/datasets/{geo_id}/magnetic/depth-analysis")
+def run_magnetic_depth_analysis(
+    geo_id: str,
+    body: DepthAnalysisBody,
+    service_config: ServiceConfig = Depends(get_service_config),
+    _principal: AuthenticatedPrincipal = Depends(require_manage_geological),
+) -> Any:
+    """Spector–Grant / Euler / SPI depth-to-magnetic-source analysis.
+
+    Results are compared side-by-side. Not crystalline basement by default.
+    Not injected into the live 13-channel assess contract.
+    """
+    try:
+        record, report = _service(service_config).run_depth_analysis(
+            geo_id,
+            methods=body.methods,
+            structural_index=body.structural_index,
+            euler_window=body.euler_window,
+            euler_step=body.euler_step,
+            spectral_bands=body.spectral_bands,
+            max_depth_m=body.max_depth_m,
+            nodata=body.nodata,
+        )
+    except ManualTrainingError as exc:
+        return _error(exc)
+    return {
+        "dataset": record.to_dict(),
+        "depth_analysis": report,
+        "scientific_validation_status": "NOT_VALIDATED",
+        "terminology": "depth_to_magnetic_sources",
+        "not_automatically_basement": True,
+        "not_injected_into_assess": True,
+    }
+
+
+@router.post("/datasets/{geo_id}/depth-surface")
+def run_independent_depth_surface(
+    geo_id: str,
+    body: DepthSurfaceBody,
+    service_config: ServiceConfig = Depends(get_service_config),
+    _principal: AuthenticatedPrincipal = Depends(require_manage_geological),
+) -> Any:
+    """Interpolate independent depth/overburden observations (never from TMI)."""
+    try:
+        record, report = _service(service_config).interpolate_independent_depth_surface(
+            geo_id,
+            resolution_m=body.resolution_m,
+            power=body.power,
+            nodata=body.nodata,
+        )
+    except ManualTrainingError as exc:
+        return _error(exc)
+    return {
+        "dataset": record.to_dict(),
+        "depth_surface": report,
+        "scientific_validation_status": "NOT_VALIDATED",
+        "not_from_tmi": True,
+    }
 
 
 @router.post("/datasets/{geo_id}/magnetic/lineaments")
@@ -443,10 +588,12 @@ def get_derived_file(
     base = _storage(service_config).dataset_dir(geo_id) / "working" / "derived"
     path = base / safe
     if not path.is_file():
-        # Allow lineament subdirectory artifacts without path traversal.
-        nested = base / "lineaments" / safe
-        if nested.is_file():
-            path = nested
+        # Allow known product subdirectories without path traversal.
+        for sub in ("lineaments", "depth", "depth_surface"):
+            nested = base / sub / safe
+            if nested.is_file():
+                path = nested
+                break
     if not path.is_file():
         return _error(
             ManualTrainingError("Derived file not found.", code="DERIVED_NOT_FOUND"),
@@ -457,6 +604,8 @@ def get_derived_file(
         media = "image/png"
     elif safe.endswith(".json") or safe.endswith(".geojson"):
         media = "application/json"
+    elif safe.endswith(".csv"):
+        media = "text/csv"
     elif safe.endswith(".tif") or safe.endswith(".tiff"):
         media = "image/tiff"
     return FileResponse(path, media_type=media, filename=safe)

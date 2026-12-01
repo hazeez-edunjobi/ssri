@@ -32,8 +32,10 @@ OPERATION_GAUSSIAN = "gaussian"
 OPERATION_ANALYTIC_SIGNAL = "analytic_signal"
 OPERATION_FVD = "first_vertical_derivative"
 OPERATION_FHD = "first_horizontal_derivative"
+OPERATION_THD = "total_horizontal_derivative"
 OPERATION_TILT = "tilt_derivative"
 OPERATION_RAPS = "radially_averaged_power_spectrum"
+OPERATION_SPECTRAL_DEPTH = "spectral_depth"
 
 SUPPORTED_OPERATIONS = (
     OPERATION_TMI,
@@ -42,9 +44,23 @@ SUPPORTED_OPERATIONS = (
     OPERATION_ANALYTIC_SIGNAL,
     OPERATION_FVD,
     OPERATION_FHD,
+    OPERATION_THD,
     OPERATION_TILT,
     OPERATION_RAPS,
+    OPERATION_SPECTRAL_DEPTH,
 )
+
+# Aliases normalize to a canonical stored product name.
+OPERATION_ALIASES = {
+    "thd": OPERATION_THD,
+    "total_horizontal_gradient": OPERATION_THD,
+    "thg": OPERATION_FHD,
+}
+
+
+def canonicalize_magnetic_operation(operation: str | None) -> str:
+    op = (operation or "").strip().lower()
+    return OPERATION_ALIASES.get(op, op)
 
 # Implementation choices — not publication parameters.
 IMPL_RTE_AMPLITUDE_CLIP = 10.0
@@ -73,12 +89,36 @@ def sha256_array(arr: np.ndarray) -> str:
     return hashlib.sha256(np.ascontiguousarray(arr).tobytes()).hexdigest()
 
 
+# Neutral operator defaults — NOT Abeokuta publication values.
+# Inclination/declination must come from dataset provenance or the request.
+NEUTRAL_MAGNETIC_PARAMS: dict[str, Any] = {
+    "gaussian_central_wavelength_m": 2000.0,
+    "gaussian_std": 0.5,
+    "gaussian_mode": "low_pass",
+    "rte_amplitude_clip": IMPL_RTE_AMPLITUDE_CLIP,
+}
+
+
 def default_publication_params() -> dict[str, Any]:
+    """Abeokuta Sheet 260 publication params — only for that preset / provenance."""
     return dict(ABEOKUTA_PUBLICATION_MAGNETIC_PARAMS)
 
 
-def merge_magnetic_params(overrides: dict[str, Any] | None = None) -> dict[str, Any]:
-    params = default_publication_params()
+def merge_magnetic_params(
+    overrides: dict[str, Any] | None = None,
+    *,
+    use_abeokuta_defaults: bool = False,
+) -> dict[str, Any]:
+    """Merge magnetic processing parameters for a dataset.
+
+    Abeokuta publication inclination/declination are applied only when
+    ``use_abeokuta_defaults`` is true (preset provenance) or those keys are
+    explicitly present in overrides. Other surveys must declare geomagnetic
+    parameters for RTE; they are never silently inherited from Sheet 260.
+    """
+    params: dict[str, Any] = dict(NEUTRAL_MAGNETIC_PARAMS)
+    if use_abeokuta_defaults:
+        params.update(default_publication_params())
     if overrides:
         for key, value in overrides.items():
             if value is None:
@@ -91,12 +131,26 @@ def merge_magnetic_params(overrides: dict[str, Any] | None = None) -> dict[str, 
                 "gaussian_std",
                 "rte_amplitude_clip",
                 "gaussian_mode",
+                "spectral_bands",
             }:
-                if key == "gaussian_mode":
+                if key in {"gaussian_mode"}:
                     params[key] = str(value)
+                elif key == "spectral_bands":
+                    params[key] = value
                 else:
                     params[key] = float(value)
     return params
+
+
+def require_rte_geomagnetic_params(params: dict[str, Any]) -> None:
+    """Fail closed when RTE is requested without survey-specific I/D."""
+    inc = params.get("inclination_deg")
+    dec = params.get("declination_deg")
+    if inc is None or dec is None:
+        raise ValueError(
+            "Reduction to equator requires inclination_deg and declination_deg "
+            "declared for this dataset (do not inherit Abeokuta Sheet 260 values)."
+        )
 
 
 def estimate_grid_spacing_m(xs: np.ndarray, ys: np.ndarray) -> dict[str, Any]:
@@ -830,6 +884,30 @@ def write_preview_png(
     return grid_stats(grid, mask)
 
 
+def write_map_raster_png(
+    path: Path,
+    grid: np.ndarray,
+    mask: np.ndarray,
+    *,
+    cmap: str = "RdBu_r",
+) -> dict[str, Any]:
+    """Write a chrome-free equal-aspect PNG for map overlays (not georeferenced itself)."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = np.ma.array(grid, mask=~mask)
+    fig, ax = plt.subplots(figsize=(6, 6), dpi=120)
+    ax.imshow(data, cmap=cmap, origin="upper", aspect="equal")
+    ax.set_axis_off()
+    fig.subplots_adjust(left=0, right=1, top=1, bottom=0)
+    fig.savefig(path, bbox_inches="tight", pad_inches=0)
+    plt.close(fig)
+    return grid_stats(grid, mask)
+
+
 def write_raps_chart_png(path: Path, payload: dict[str, Any]) -> None:
     import matplotlib
 
@@ -956,6 +1034,7 @@ def run_magnetic_operation(
             "scientific_validation_status": "NOT_VALIDATED",
         }
     if op == OPERATION_RTE:
+        require_rte_geomagnetic_params(params)
         clip = params.get("rte_amplitude_clip", IMPL_RTE_AMPLITUDE_CLIP)
         return reduction_to_equator(
             grid,
@@ -982,12 +1061,44 @@ def run_magnetic_operation(
         return analytic_signal(grid, mask, dx=dx, dy=dy, nodata=nodata)
     if op == OPERATION_FVD:
         return first_vertical_derivative(grid, mask, dx=dx, dy=dy, nodata=nodata)
-    if op == OPERATION_FHD:
-        return first_horizontal_derivative(grid, mask, dx=dx, dy=dy, nodata=nodata)
+    if op in {OPERATION_FHD, OPERATION_THD}:
+        product, meta = first_horizontal_derivative(grid, mask, dx=dx, dy=dy, nodata=nodata)
+        if op == OPERATION_THD:
+            meta = {
+                **meta,
+                "operation": OPERATION_THD,
+                "alias_of": OPERATION_FHD,
+                "product_name": "total_horizontal_derivative",
+                "note": (
+                    "total_horizontal_derivative is the conventional THG/THD amplitude; "
+                    "identical algorithm to first_horizontal_derivative in this codebase."
+                ),
+            }
+        return product, meta
     if op == OPERATION_TILT:
         return tilt_derivative(grid, mask, dx=dx, dy=dy, nodata=nodata)
     if op == OPERATION_RAPS:
         return radially_averaged_power_spectrum(grid, mask, dx=dx, dy=dy, nodata=nodata)
+    if op == OPERATION_SPECTRAL_DEPTH:
+        # Caller should prefer GeologicalService.run_depth_analysis; keep a
+        # spectrum-only path here that attaches Spector–Grant when RAPS exists.
+        raps, meta = radially_averaged_power_spectrum(grid, mask, dx=dx, dy=dy, nodata=nodata)
+        from ssri_model.geological.magnetic_depth_estimation import (
+            spector_grant_depth_from_raps,
+        )
+
+        bands = None
+        if isinstance(params, dict) and params.get("spectral_bands"):
+            bands = list(params["spectral_bands"])
+        depth = spector_grant_depth_from_raps(raps, bands=bands)
+        raps = {**raps, "depth_interpretation": depth}
+        meta = {
+            **meta,
+            "operation": OPERATION_SPECTRAL_DEPTH,
+            "spectral_depth": depth,
+            "units": "metres (magnetic source depth bands)",
+        }
+        return raps, meta
     raise ValueError(f"Unhandled operation {op}")
 
 
@@ -1057,6 +1168,15 @@ def operation_catalog() -> list[dict[str, Any]]:
             "units": "nT/m",
         },
         {
+            "operation": OPERATION_THD,
+            "title": "Total horizontal derivative (THD)",
+            "summary": (
+                "Alias of THG: sqrt((∂T/∂x)²+(∂T/∂y)²). Same product as "
+                "first_horizontal_derivative."
+            ),
+            "units": "nT/m",
+        },
+        {
             "operation": OPERATION_TILT,
             "title": "Tilt derivative",
             "summary": "atan2(∂T/∂z, THG); stable at zero horizontal gradient.",
@@ -1066,10 +1186,19 @@ def operation_catalog() -> list[dict[str, Any]]:
             "operation": OPERATION_RAPS,
             "title": "Radially averaged power spectrum",
             "summary": (
-                "Annular average of normalised 2D power. No source-depth claim without "
-                "explicit slope fitting."
+                "Annular average of normalised 2D power. Use spectral_depth for "
+                "explicit Spector–Grant slope fitting."
             ),
             "units": "log10(power) vs wavelength",
+        },
+        {
+            "operation": OPERATION_SPECTRAL_DEPTH,
+            "title": "Spectral depth (Spector–Grant)",
+            "summary": (
+                "Fits ln P(k) bands to estimate depth to magnetic sources "
+                "(z=−slope/2). Not automatically basement."
+            ),
+            "units": "m (magnetic source depth)",
         },
     ]
 

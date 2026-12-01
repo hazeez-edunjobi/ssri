@@ -64,6 +64,51 @@ export default function SubsidenceValidationPage() {
           successful inference, or high susceptibility score is not scientific validation.
         </p>
 
+        <section className="mt-6 rounded-2xl border border-meadow bg-chalk p-4 text-sm text-bark">
+          <h2 className="font-display text-lg text-ink">Validation infrastructure</h2>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-stone">
+            <li>
+              Live assess contract remains 13 channels (elevation … gravity, magnetics) and
+              three hazards: subsidence, landslide, sinkhole (not liquefaction).
+            </li>
+            <li>
+              Product status stays <strong className="text-ink">NOT_VALIDATED</strong> until
+              independent field evidence and documented review exist. Metrics alone do not
+              auto-promote status.
+            </li>
+            <li>
+              Distinguish training labels, internal validation splits, held-out software
+              gates, and external ground truth. Missing GT is reported honestly.
+            </li>
+            <li>
+              Supported exploratory metrics (when GT + scores are supplied): precision,
+              recall, F1, ROC-AUC, calibration diagnostics. IoU only when pixel labels apply.
+            </li>
+            <li>
+              Monte Carlo dropout intervals are shown only when the active checkpoint
+              supports them — zero-width bands are not confidence intervals.
+            </li>
+            <li>
+              Geophysical catalogue products (TMI, gravity surveys, depth/overburden) are
+              separate from this hazard-head review and remain reporting/context layers.
+            </li>
+          </ul>
+        </section>
+
+        <section className="mt-4 rounded-2xl border border-dashed border-meadow bg-mist/50 p-4 text-sm text-stone">
+          <h2 className="font-display text-base text-ink">Outstanding evidence requirements</h2>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            <li>Independent, spatially blocked external test sets for each hazard class.</li>
+            <li>Field-confirmed positives and curated absences with documented provenance.</li>
+            <li>Geographic representativeness review for target study regions.</li>
+            <li>Documented human scientific review before any status other than NOT_VALIDATED.</li>
+            <li>
+              Active Stage 2.5 checkpoint uncertainty capability audit (dropout currently
+              unavailable on the documented production checkpoint).
+            </li>
+          </ul>
+        </section>
+
         <div className="mt-6 flex flex-wrap gap-3">
           <button
             type="button"

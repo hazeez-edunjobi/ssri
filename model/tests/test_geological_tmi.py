@@ -14,6 +14,9 @@ import rasterio
 
 from ssri_model.geological.inspect import inspect_point_grid_bytes
 from ssri_model.geological.models import (
+    MEASUREMENT_DEPTH_TO_BEDROCK,
+    MEASUREMENT_GRAVITY_ANOMALY,
+    MEASUREMENT_OVERBURDEN_THICKNESS,
     MEASUREMENT_TOTAL_MAGNETIC_INTENSITY,
     canonicalize_measurement_type,
     is_tmi_measurement,
@@ -37,6 +40,14 @@ def test_tmi_aliases_canonicalize() -> None:
     )
     assert is_tmi_measurement("tmi")
     assert not is_tmi_measurement("overburden_thickness")
+
+
+def test_depth_and_overburden_aliases_remain_distinct() -> None:
+    assert canonicalize_measurement_type("depth_to_basement") == MEASUREMENT_DEPTH_TO_BEDROCK
+    assert canonicalize_measurement_type("basement_depth") == MEASUREMENT_DEPTH_TO_BEDROCK
+    assert canonicalize_measurement_type("overburden") == MEASUREMENT_OVERBURDEN_THICKNESS
+    assert canonicalize_measurement_type("gravity") == MEASUREMENT_GRAVITY_ANOMALY
+    assert MEASUREMENT_DEPTH_TO_BEDROCK != MEASUREMENT_OVERBURDEN_THICKNESS
 
 
 def test_inspect_suggests_tmi_column() -> None:

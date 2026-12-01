@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"/>
+<title>Abeokuta Sheet 260 — Geophysical research verification</title>
+<style>
+body{font-family:Georgia,serif;margin:28px;color:#1f2a24;line-height:1.45}
+h1,h2{border-bottom:1px solid #c9d4c0;padding-bottom:.25rem}
+table{border-collapse:collapse;width:100%;margin:.5rem 0}
+th,td{border:1px solid #d7e0cf;padding:.35rem .5rem;text-align:left;font-size:.92rem}
+th{background:#eef3ea}
+.badge{display:inline-block;border:1px solid #c9d4c0;padding:.2rem .55rem;border-radius:999px;font-size:.8rem}
+.muted{color:#5c6b5f}
+@media print{body{margin:12mm}}
+</style></head><body>
+<p class="badge">NOT_VALIDATED · depth to magnetic sources · Sheet 260</p>
+<h1>Abeokuta TMI sheet 260</h1>
+<p class="muted">geo_id=geo_be00a34ad6f4 · generated 2026-12-01T10:52:49.060116+00:00 · CRS source EPSG:32632 → processing EPSG:32631 · grid 100×100 m</p>
+
+<h2>1. Dataset QC</h2>
+<ul>
+<li>Original file: sheet_260_Abeokuta.csv (sha256 a9a10bc5d72c38d6ec7374b1f42cdb9b08e6a110604a4942867d62e3db434ed1)</li>
+<li>Measurement: total_magnetic_intensity [nT]</li>
+<li>Validation: validated</li>
+<li>Grid: 553×554 cells · valid 305067/306362</li>
+<li>TMI range: -212.8 – 221.5 nT (mean 58.7 nT)</li>
+<li>WGS84 display bbox: [2.9941972842324627, 6.99464063350468, 3.505344249426165, 7.505944121732783]</li>
+<li>Depth suitability: PASS — warnings: none</li>
+</ul>
+
+<h2>2. Methodology (equations)</h2>
+<ul>
+<li>Spector–Grant (angular k): ln P(k)=A−2zk ⇒ z=−slope/2. Cycles/m form would use z=−s_f/(4π); conventions are not mixed.</li>
+<li>Euler: x0 Tx+y0 Ty+z0 Tz+SI B = x Tx+y Ty+z Tz+SI T; depth=−z0 (z up). SI compared at 0, 0.5, 1, 2.</li>
+<li>SPI (Thurston &amp; Smith 1997): φ=atan2(Tz,THG); k=|∇φ|; z=1/k (contact assumption only).</li>
+<li>Lineaments: candidate magnetic ridges — not confirmed faults.</li>
+</ul>
+
+<h2>3. Candidate lineaments</h2>
+<p>n=72;
+circular mean azimuth=80.99°;
+length mean=2333.9 m;
+median=1182.8 m;
+total=168037.7 m.</p>
+<table><tr><th>Azimuth bin (°)</th><th>Count</th></tr><tr><td>0.0–15.0</td><td>7</td></tr><tr><td>15.0–30.0</td><td>5</td></tr><tr><td>30.0–45.0</td><td>7</td></tr><tr><td>45.0–60.0</td><td>5</td></tr><tr><td>60.0–75.0</td><td>4</td></tr><tr><td>75.0–90.0</td><td>7</td></tr><tr><td>90.0–105.0</td><td>19</td></tr><tr><td>105.0–120.0</td><td>2</td></tr><tr><td>120.0–135.0</td><td>5</td></tr><tr><td>135.0–150.0</td><td>3</td></tr><tr><td>150.0–165.0</td><td>4</td></tr><tr><td>165.0–180.0</td><td>4</td></tr></table>
+
+<h2>4. Spectral depth (depth to magnetic sources)</h2>
+<table><tr><th>Band</th><th>Depth (m)</th><th>R²</th><th>σ_z (m)</th><th>n bins</th><th>Status</th></tr>
+<tr><td>deep_band</td><td>221.2</td><td>0.981</td><td>7.4</td><td>19</td><td>ok</td></tr><tr><td>shallow_band</td><td>38.3</td><td>0.955</td><td>2.0</td><td>19</td><td>ok</td></tr><tr><td>very_shallow_band</td><td>70.6</td><td>0.518</td><td>21.5</td><td>12</td><td>ok</td></tr></table>
+<p class="muted">These are magnetic-source depths from spectral slopes — not crystalline basement or sedimentary thickness.</p>
+
+<h2>5. Euler depth by structural index</h2>
+<table><tr><th>SI</th><th>Interpretation</th><th>Accepted</th><th>Rejected</th><th>Median (m)</th><th>Mean (m)</th><th>P10–P90 (m)</th></tr>
+<tr><td>0.0</td><td>contact / step (approximate)</td><td>0</td><td>18769</td><td>—</td><td>—</td><td>—–—</td></tr><tr><td>0.5</td><td>intermediate sheet-like</td><td>5380</td><td>13389</td><td>60.9</td><td>111.2</td><td>9.0–247.4</td></tr><tr><td>1.0</td><td>thin dyke / sill</td><td>2032</td><td>16737</td><td>72.3</td><td>149.2</td><td>9.2–355.8</td></tr><tr><td>2.0</td><td>vertical pipe / cylinder</td><td>911</td><td>17858</td><td>157.0</td><td>248.5</td><td>19.3–607.1</td></tr></table>
+<p class="muted">Primary solution file uses SI=1 (accepted=2032, rejected=16737, median=72.3 m). SI values are alternative models — do not average.</p>
+
+<h2>6. SPI (contact assumption)</h2>
+<p>Accepted cells=304809; rejected=258;
+median=246.8 m;
+mean=373.3 m;
+P10–P90=112.9–711.9 m.</p>
+<p class="muted">SPI map: working/derived/depth/spi_depth.tif — contact/thin-edge only.</p>
+
+<h2>7. Method comparison (not combined)</h2>
+<ul>
+<li>Spectral deep/shallow bands and Euler SI suite disagree or agree only partially; they must not be averaged into one basement depth.</li>
+<li>Independent geology is required to interpret magnetic-source depths as magnetic basement or crystalline basement.</li>
+<li>Overburden thickness cannot be derived from TMI alone in this study.</li>
+</ul>
+
+<h2>8. Products</h2>
+<ul>
+<li>GeoTIFFs: tmi_grid, rte, gaussian, analytic_signal, first_vertical_derivative, first_horizontal_derivative, total_horizontal_derivative, tilt_derivative, spi_depth</li>
+<li>Lineaments: candidate_lineaments.geojson / .csv</li>
+<li>RAPS: raps.json + raps_preview.png</li>
+<li>Depth JSON: spectral_depth.json, euler_solutions.json, euler_si_comparison.json, spi_summary.json, depth_comparison.json</li>
+</ul>
+
+<h2>9. Limitations</h2>
+<ul>
+<li>scientific_validation_status = NOT_VALIDATED</li>
+<li>No Hann window on FFT; mean-fill of NoData for Fourier ops</li>
+<li>100 m grid limits short-wavelength resolution</li>
+<li>No independent borehole/basement control in this run</li>
+<li>Not injected into live 13-channel hazard inference</li>
+</ul>
+
+<details><summary>Technical appendix</summary>
+<pre>{
+  "qc": {
+    "geo_id": "geo_be00a34ad6f4",
+    "display_name": "Abeokuta TMI sheet 260",
+    "original_filename": "sheet_260_Abeokuta.csv",
+    "content_sha256": "a9a10bc5d72c38d6ec7374b1f42cdb9b08e6a110604a4942867d62e3db434ed1",
+    "measurement_type": "total_magnetic_intensity",
+    "source_crs": "EPSG:32632",
+    "processing_crs": "EPSG:32631",
+    "units": "nT",
+    "validation_status": "validated",
+    "grid": {
+      "shape": [
+        554,
+        553
+      ],
+      "dx_m": 100.0,
+      "dy_m": 100.0,
+      "xmin": 500000.04193541675,
+      "ymax": 829048.4596274276,
+      "n_valid": 305067,
+      "n_total": 306362,
+      "tmi_min": -212.76046752929688,
+      "tmi_max": 221.46839904785156,
+      "tmi_mean": 58.74623107910156
+    },
+    "suitability": {
+      "suitable": true,
+      "blocking": [],
+      "warnings": [],
+      "n_valid_cells": 305067,
+      "dx_m": 100.0,
+      "dy_m": 100.0,
+      "ok_note": true
+    },
+    "display_bbox_wgs84": [
+      2.9941972842324627,
+      6.99464063350468,
+      3.505344249426165,
+      7.505944121732783
+    ],
+    "at": "2026-12-01T10:52:30.707589+00:00"
+  },
+  "spectral_statistics": {
+    "n_bands_configured": 3,
+    "n_bands_accepted": 3,
+    "n_bands_rejected": 0,
+    "depth_m_min": 38.31159749388783,
+    "depth_m_max": 221.22494001715614,
+    "depth_m_mean": 110.04242858094483,
+    "depth_m_median": 70.59074823179049
+  },
+  "euler_si": {
+    "operation": "euler_structural_index_comparison",
+    "comparison_mode": "side_by_side_not_combined",
+    "note": "Different SI values are mutually exclusive source models. Do not average depths across SI. Prefer the SI supported by geology.",
+    "runs": [
+      {
+        "structural_index": 0.0,
+        "ok": false,
+        "n_accepted": 0,
+        "n_rejected": 18769,
+        "statistics": {
+          "depth_m_min": null,
+          "depth_m_max": null,
+          "depth_m_mean": null,
+          "depth_m_median": null,
+          "depth_m_p10": null,
+          "depth_m_p90": null,
+          "depth_m_std": null
+        },
+        "si_interpretation": "contact / step (approximate)"
+      },
+      {
+        "structural_index": 0.5,
+        "ok": true,
+        "n_accepted": 5380,
+        "n_rejected": 13389,
+        "statistics": {
+          "depth_m_min": 0.024255993703036438,
+          "depth_m_max": 2146.7628051373686,
+          "depth_m_mean": 111.2319528627212,
+          "depth_m_median": 60.885562948980805,
+          "depth_m_p10": 8.957293755361206,
+          "depth_m_p90": 247.4003828546267,
+          "depth_m_std": 168.47187908804733
+        },
+        "si_interpretation": "intermediate sheet-like"
+      },
+      {
+        "structural_index": 1.0,
+        "ok": true,
+        "n_accepted": 2032,
+        "n_rejected": 16737,
+        "statistics": {
+          "depth_m_min": 0.03563391696013696,
+          "depth_m_max": 2065.692316946356,
+          "depth_m_mean": 149.16069362997519,
+          "depth_m_median": 72.2756699738784,
+          "depth_m_p10": 9.23045472713193,
+          "depth_m_p90": 355.82698602024743,
+          "depth_m_std": 226.90365595054303
+        },
+        "si_interpretation": "thin dyke / sill"
+      },
+      {
+        "structural_index": 2.0,
+        "ok": true,
+        "n_accepted": 911,
+        "n_rejected": 17858,
+        "statistics": {
+          "depth_m_min": 0.13439687573435322,
+          "depth_m_max": 2070.6781456660365,
+          "depth_m_mean": 248.4615407210558,
+          "depth_m_median": 157.0011979913495,
+          "depth_m_p10": 19.30729218009833,
+          "depth_m_p90": 607.110440677352,
+          "depth_m_std": 302.21373845866395
+        },
+        "si_interpretation": "vertical pipe / cylinder"
+      }
+    ],
+    "scientific_validation_status": "NOT_VALIDATED"
+  },
+  "spi_statistics": {
+    "depth_m_min": 35.025596618652344,
+    "depth_m_max": 7969.48828125,
+    "depth_m_mean": 373.2912902832031,
+    "depth_m_median": 246.76622009277344,
+    "depth_m_p10": 112.90835571289062,
+    "depth_m_p90": 711.88818359375
+  },
+  "lineament_stats": {
+    "n_lineaments": 72,
+    "mean_azimuth_deg": 81.46972222222222,
+    "circular_mean_azimuth_deg": 80.99,
+    "dominant_bin_deg": [
+      90.0,
+      105.0
+    ],
+    "rose_bins_15deg": [
+      {
+        "bin_start_deg": 0.0,
+        "bin_end_deg": 15.0,
+        "count": 7
+      },
+      {
+        "bin_start_deg": 15.0,
+        "bin_end_deg": 30.0,
+        "count": 5
+      },
+      {
+        "bin_start_deg": 30.0,
+        "bin_end_deg": 45.0,
+        "count": 7
+      },
+      {
+        "bin_start_deg": 45.0,
+        "bin_end_deg": 60.0,
+        "count": 5
+      },
+      {
+        "bin_start_deg": 60.0,
+        "bin_end_deg": 75.0,
+        "count": 4
+      },
+      {
+        "bin_start_deg": 75.0,
+        "bin_end_deg": 90.0,
+        "count": 7
+      },
+      {
+        "bin_start_deg": 90.0,
+        "bin_end_deg": 105.0,
+        "count": 19
+      },
+      {
+        "bin_start_deg": 105.0,
+        "bin_end_deg": 120.0,
+        "count": 2
+      },
+      {
+        "bin_start_deg": 120.0,
+        "bin_end_deg": 135.0,
+        "count": 5
+      },
+      {
+        "bin_start_deg": 135.0,
+        "bin_end_deg": 150.0,
+        "count": 3
+      },
+      {
+        "bin_start_deg": 150.0,
+        "bin_end_deg": 165.0,
+        "count": 4
+      },
+      {
+        "bin_start_deg": 165.0,
+        "bin_end_deg": 180.0,
+        "count": 4
+      }
+    ],
+    "length_m": {
+      "count": 72,
+      "min": 500.0,
+      "max": 15773.263,
+      "mean": 2333.8564027777775,
+      "median": 1182.8425,
+      "total": 168037.661
+    },
+    "ne_sw_theme_note": "Publication-guided NE\u2013SW (~45\u00b0) theme is contextual interpretation. Compare rose bins qualitatively; do not claim confirmed fault mapping."
+  }
+}</pre>
+</details>
+<p class="muted">Print → Save as PDF for a publication draft.</p>
+</body></html>

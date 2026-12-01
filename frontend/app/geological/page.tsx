@@ -10,6 +10,11 @@ import {
   uploadGeologicalFile,
   type GeologicalDataset,
 } from "@/lib/geologicalApi";
+import {
+  catalogueCoverageLabel,
+  measurementFamily,
+  measurementTypeLabel,
+} from "@/lib/geologicalPresentation";
 
 const PAGE_SIZE = 20;
 
@@ -104,8 +109,8 @@ export default function GeologicalListPage() {
       setSuccess(
         file.name.toLowerCase().includes("abeokuta") ||
           file.name.toLowerCase().includes("260")
-          ? `Uploaded as ${geoId}. Open the dataset and click “Apply Abeokuta TMI metadata” (X=easting, Y=northing, Z=TMI; source EPSG:32632 → processing EPSG:32631 → display EPSG:4326). Stay in Geological — do not create a Stage 2.5 entry under Datasets.`
-          : `Uploaded as ${geoId}. Open the dataset to declare columns, source CRS, and measurement type before validation. Stay in Geological — Datasets is only for Stage 2.5 training packages.`,
+          ? `Uploaded as ${geoId}. Open the workspace and click “Apply Abeokuta TMI metadata” (X=easting, Y=northing, Z=TMI; source EPSG:32632 → processing EPSG:32631 → display EPSG:4326). Stay in Geophysical Datasets — do not create a Stage 2.5 entry under Datasets.`
+          : `Uploaded as ${geoId}. Open the workspace to declare columns, source CRS, and measurement type before validation. Stay in Geophysical Datasets — Datasets is only for Stage 2.5 training packages.`,
       );
       setDisplayName("");
       setFile(null);
@@ -140,38 +145,45 @@ export default function GeologicalListPage() {
 
   return (
     <PlatformShell>
-      <h1 className="font-display text-2xl">Geological datasets</h1>
+      <h1 className="font-display text-2xl">Geophysical Datasets</h1>
       <p className="mt-2 max-w-2xl text-sm text-stone">
-        Catalogue client point-grid CSVs (including TMI magnetic surveys), ZIPCSV, and
-        lineament vectors separately from Stage 2.5 training. TMI is a conditioning
-        measurement — not a hazard label and not the live EMAG2 magnetics channel.
-        Availability here does not mean the layer was used in live assessment inference.
-        Upload, declare, validate, and original download require an{" "}
-        <strong className="font-medium text-ink">operator or admin</strong> session (or
-        an API key with <code className="text-xs">manage_geological</code>). Ordinary
-        signed-in users cannot mutate the catalogue. Scientific status remains
-        NOT_VALIDATED.
+        Upload, validate and explore client geophysical surveys (TMI, gravity where
+        declared, depth/overburden point grids, and candidate lineament vectors). This
+        catalogue is separate from Stage 2.5 training under Datasets. Client TMI is not
+        the live EMAG2 magnetics channel and does not change hazard scores by itself.
+        Mutations require an <strong className="font-medium text-ink">operator or admin</strong>{" "}
+        session (or <code className="text-xs">manage_geological</code>). Status remains{" "}
+        <strong className="font-medium text-ink">NOT_VALIDATED</strong>.
       </p>
 
       <div className="mt-4 rounded-2xl border border-leaf/30 bg-mist/40 p-4 text-sm text-bark">
         <p className="font-medium">Before you upload</p>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-stone">
           <li>
-            Point-grid CSV needs X, Y and a measurement column (Z). Column meanings are
-            declared on the dataset detail page — they are not guessed.
+            Point-grid CSV needs coordinate columns (X/Y or easting/northing) and one
+            measurement column. Declare column roles, units, and CRS on the dataset
+            detail page — values are not guessed from filenames.
+          </li>
+          <li>
+            For <strong>total magnetic intensity</strong>, Z must be TMI (typically nT).
+            SSRI never reinterprets TMI as elevation, basement depth, or overburden.
           </li>
           <li>
             You must set the <strong>source CRS</strong> (EPSG). SSRI never assumes
             EPSG:4326. For Abeokuta Sheet 260 use the publication preset (source
-            EPSG:32632 → processing EPSG:32631 → display EPSG:4326).
+            EPSG:32632 → processing EPSG:32631 → display EPSG:4326). Other surveys keep
+            their declared CRS; geomagnetic inclination/declination must be supplied for
+            RTE.
           </li>
           <li>
-            Projected easting/northing values are not plotted on the world map until a
-            verified transform to WGS84 exists.
+            Validation checks coordinates, units, duplicates, missing/invalid values,
+            grid regularity/spacing, and sampling density. Outcomes: Ready / Ready with
+            warnings / Blocked.
           </li>
           <li>
-            Validation outcomes: Ready / Ready with warnings / Blocked. Unsupported
-            analyses stay disabled.
+            The original upload is preserved immutable. Analysis writes only under that
+            dataset&apos;s derived folder — Abeokuta is a reference case, not a default
+            result set for other surveys.
           </li>
         </ul>
       </div>
@@ -198,8 +210,10 @@ export default function GeologicalListPage() {
               setAssetKind(e.target.value as "point_grid_csv" | "vector_lineament")
             }
           >
-            <option value="point_grid_csv">Point-grid CSV (X,Y,Z)</option>
-            <option value="vector_lineament">Lineament vectors</option>
+            <option value="point_grid_csv">
+              Point-grid CSV (TMI / gravity / depth / overburden)
+            </option>
+            <option value="vector_lineament">Candidate lineament vectors</option>
           </select>
         </label>
         <label className="text-xs">
@@ -270,30 +284,61 @@ export default function GeologicalListPage() {
         <p className="mt-6 text-sm text-stone">Loading catalogue…</p>
       ) : datasets.length === 0 ? (
         <p className="mt-6 text-sm text-stone">
-          No geological datasets yet. Upload a CSV or lineament file above.
+          No geophysical datasets yet. Upload a point-grid CSV or lineament file above.
         </p>
       ) : (
         <ul className="mt-4 divide-y divide-meadow rounded-2xl border border-meadow bg-chalk">
-          {datasets.map((ds) => (
-            <li key={ds.geo_id}>
-              <Link
-                href={`/geological/${ds.geo_id}`}
-                className="flex flex-col gap-1 px-4 py-3 text-sm hover:bg-meadow/70 md:flex-row md:items-center md:justify-between"
-              >
-                <span>
-                  <span className="font-medium">{ds.display_name}</span>
-                  <span className="ml-2 text-xs text-stone">{ds.geo_id}</span>
-                </span>
-                <span className="text-xs text-stone">
-                  {ds.asset_kind} · {ds.measurement_type || "undeclared"} · CRS{" "}
-                  {ds.crs || "undeclared"}
-                  {ds.working_crs ? ` → ${ds.working_crs}` : ""} ·{" "}
-                  {ds.validation_status} · map{" "}
-                  {ds.display_bbox_wgs84 ? "WGS84 footprint ready" : "no display footprint"}
-                </span>
-              </Link>
-            </li>
-          ))}
+          {datasets.map((ds) => {
+            const family = measurementFamily(ds.measurement_type);
+            return (
+              <li key={ds.geo_id}>
+                <Link
+                  href={`/geological/${ds.geo_id}`}
+                  className="flex flex-col gap-2 px-4 py-3 text-sm hover:bg-meadow/70 md:flex-row md:items-center md:justify-between"
+                  data-testid="geophysical-catalogue-row"
+                >
+                  <span className="min-w-0">
+                    <span className="font-medium text-bark">{ds.display_name}</span>
+                    <span className="ml-2 font-mono text-[11px] text-stone">
+                      {ds.geo_id}
+                    </span>
+                    <span className="mt-1 flex flex-wrap gap-1.5">
+                      <span
+                        className={
+                          family === "tmi"
+                            ? "rounded-full border border-leaf/40 bg-leaf/10 px-2 py-0.5 text-[10px] text-moss"
+                            : family === "gravity"
+                              ? "rounded-full border border-sky-300 bg-sky-50 px-2 py-0.5 text-[10px] text-sky-900"
+                              : family === "depth" || family === "overburden"
+                                ? "rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] text-amber-950"
+                                : family === "lineament"
+                                  ? "rounded-full border border-meadow bg-mist px-2 py-0.5 text-[10px] text-bark"
+                                  : "rounded-full border border-meadow bg-mist px-2 py-0.5 text-[10px] text-stone"
+                        }
+                      >
+                        {measurementTypeLabel(ds.measurement_type)}
+                      </span>
+                      <span className="rounded-full border border-meadow bg-chalk px-2 py-0.5 text-[10px] text-stone">
+                        {ds.validation_status}
+                      </span>
+                      <span className="rounded-full border border-meadow bg-chalk px-2 py-0.5 text-[10px] text-stone">
+                        {ds.activation_status}
+                      </span>
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-xs text-stone md:max-w-sm md:text-right">
+                    CRS {ds.crs || "undeclared"}
+                    {ds.working_crs ? ` → ${ds.working_crs}` : ""}
+                    <br />
+                    {catalogueCoverageLabel(ds)}
+                    <br />
+                    {ds.source_client || "Source undeclared"} ·{" "}
+                    {ds.processing_status || "not processed"}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -351,21 +396,57 @@ export default function GeologicalListPage() {
           </button>
         </form>
         {coverage && (
-          <div className="mt-4 space-y-2">
-            <p className="text-xs text-stone">
-              Metric:{" "}
-              {String(
-                (coverage as { coverage_metric?: string }).coverage_metric ||
-                  "aoi_bbox_intersection",
-              )}
-              . Fractions are bbox overlap ratios, not valid-data percentages.
-            </p>
-            <pre className="max-h-80 overflow-auto rounded-xl border border-meadow bg-mist p-3 text-xs">
-              {JSON.stringify(coverage, null, 2)}
-            </pre>
-          </div>
+          <CoverageSummary coverage={coverage} />
         )}
       </section>
     </PlatformShell>
+  );
+}
+
+function CoverageSummary({ coverage }: { coverage: Record<string, unknown> }) {
+  const metric = String(coverage.coverage_metric || "aoi_bbox_intersection");
+  const matches = Array.isArray(coverage.matches)
+    ? (coverage.matches as Array<Record<string, unknown>>)
+    : Array.isArray(coverage.datasets)
+      ? (coverage.datasets as Array<Record<string, unknown>>)
+      : [];
+  return (
+    <div className="mt-4 space-y-3 rounded-2xl border border-meadow bg-chalk p-4">
+      <p className="text-xs text-stone">
+        Metric: {metric}. Fractions are bbox overlap ratios, not valid-data percentages.
+      </p>
+      {matches.length === 0 ? (
+        <p className="text-sm text-stone">No intersecting activated datasets for this AOI.</p>
+      ) : (
+        <ul className="space-y-2 text-sm">
+          {matches.slice(0, 40).map((row, index) => (
+            <li
+              key={String(row.geo_id || row.dataset_id || index)}
+              className="flex flex-wrap items-baseline justify-between gap-2 border-b border-meadow/50 pb-2"
+            >
+              <span className="font-medium text-bark">
+                {String(row.display_name || row.geo_id || "Dataset")}
+              </span>
+              <span className="text-xs text-stone">
+                {row.overlap_fraction != null
+                  ? `overlap ${Number(row.overlap_fraction).toFixed(3)}`
+                  : row.intersection_area != null
+                    ? `intersection ${String(row.intersection_area)}`
+                    : "match"}
+                {row.measurement_type
+                  ? ` · ${measurementTypeLabel(String(row.measurement_type))}`
+                  : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <details className="text-xs text-stone">
+        <summary className="cursor-pointer text-moss">Technical coverage payload</summary>
+        <pre className="mt-2 max-h-64 overflow-auto rounded-xl border border-meadow bg-mist p-3">
+          {JSON.stringify(coverage, null, 2)}
+        </pre>
+      </details>
+    </div>
   );
 }

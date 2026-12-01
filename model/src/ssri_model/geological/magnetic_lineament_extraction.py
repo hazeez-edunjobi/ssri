@@ -613,6 +613,25 @@ def write_extraction_outputs(
     geo_path = out_dir / "candidate_lineaments.geojson"
     geo_path.write_text(json.dumps(result["geojson"], indent=2), encoding="utf-8")
 
+    csv_path = out_dir / "candidate_lineaments.csv"
+    features = result["geojson"].get("features") or []
+    with csv_path.open("w", encoding="utf-8", newline="") as fh:
+        fh.write(
+            "id,index,length_m,azimuth_deg,x_start,y_start,x_end,y_end,scientific_class\n"
+        )
+        for feat in features:
+            props = feat.get("properties") or {}
+            coords = (feat.get("geometry") or {}).get("coordinates") or []
+            x0 = y0 = x1 = y1 = ""
+            if coords:
+                x0, y0 = coords[0][0], coords[0][1]
+                x1, y1 = coords[-1][0], coords[-1][1]
+            fh.write(
+                f"{props.get('id','')},{props.get('index','')},"
+                f"{props.get('length_m','')},{props.get('azimuth_deg','')},"
+                f"{x0},{y0},{x1},{y1},{SCIENTIFIC_CLASS}\n"
+            )
+
     dens_tif = out_dir / "lineament_density.tif"
     dist_tif = out_dir / "lineament_distance.tif"
     enh_tif = out_dir / "lineament_enhancement.tif"
@@ -677,6 +696,7 @@ def write_extraction_outputs(
         "density_method": result["method"],
         "artifacts": {
             "geojson": "candidate_lineaments.geojson",
+            "csv": "candidate_lineaments.csv",
             "density_tif": "lineament_density.tif",
             "distance_tif": "lineament_distance.tif",
             "enhancement_tif": "lineament_enhancement.tif",
@@ -685,6 +705,7 @@ def write_extraction_outputs(
         },
         "checksums_sha256": {
             "geojson": sha256_file(geo_path),
+            "csv": sha256_file(csv_path),
             "density_tif": sha256_file(dens_tif),
             "distance_tif": sha256_file(dist_tif),
             "enhancement_tif": sha256_file(enh_tif),

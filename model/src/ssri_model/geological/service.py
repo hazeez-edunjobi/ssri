@@ -580,12 +580,14 @@ class GeologicalService:
         )
         try:
             from ssri_model.geological.abeokuta_tmi import looks_like_abeokuta_filename
-            from ssri_model.geological.tmi import _is_utm32n
 
-            use_pub = _is_utm32n(record.crs) or looks_like_abeokuta_filename(
-                record.original_filename or record.display_name
+            prov = dict(record.provenance or {})
+            use_abeokuta_pipeline = bool(prov.get("abeokuta_tmi_preset_id")) or (
+                looks_like_abeokuta_filename(
+                    record.original_filename or record.display_name
+                )
             )
-            if use_pub:
+            if use_abeokuta_pipeline:
                 proc = self._process_abeokuta_tmi_grid(
                     geo_id,
                     record,
@@ -601,13 +603,14 @@ class GeologicalService:
                     out_tif=out_tif,
                     provenance_json=prov_path,
                     source_geo_id=geo_id,
-                    crs=record.crs,
+                    crs=record.working_crs or record.crs,
                     units=record.units,
                     resolution=float(resolution),
                     x_column=record.x_column,
                     y_column=record.y_column,
                     z_column=record.z_column,
                     nodata=float(nodata),
+                    display_name=record.display_name,
                 )
         except ManualTrainingError:
             raise
@@ -734,8 +737,9 @@ class GeologicalService:
             tags={"OPERATION": OPERATION_TMI, "SOURCE_CRS": source_crs},
         )
         png = out_tif.with_name("tmi_preview.png")
+        preview_title = f"TMI ({record.display_name})" if record.display_name else "TMI"
         preview_stats = write_preview_png(
-            png, grid, mask, title="TMI (Sheet 260)", cmap="RdBu_r", units="nT"
+            png, grid, mask, title=preview_title, cmap="RdBu_r", units="nT"
         )
 
         derived_dir = self.storage.dataset_dir(geo_id) / "working" / "derived"
@@ -890,6 +894,25 @@ class GeologicalService:
         )
         return report
 
+    def map_overlay(self, geo_id: str, operation: str) -> dict[str, Any]:
+        """Return WGS84 corners + chrome-free map PNG metadata for a magnetic GeoTIFF."""
+        from ssri_model.geological.map_overlay import build_map_overlay
+        from ssri_model.geological.magnetic_processing import operation_catalog
+
+        record = self.storage.get(geo_id)
+        derived = self.storage.dataset_dir(geo_id) / "working" / "derived"
+        catalog = {c["operation"]: c for c in operation_catalog()}
+        units = None
+        if operation in catalog:
+            units = catalog[operation].get("units")
+        elif operation == "tmi":
+            units = record.units or "nT"
+        payload = build_map_overlay(derived, operation, units=units)
+        payload["geo_id"] = geo_id
+        payload["display_name"] = record.display_name
+        payload["scientific_validation_status"] = "NOT_VALIDATED"
+        return payload
+
     def list_magnetic_products(self, geo_id: str) -> dict[str, Any]:
         import json
 
@@ -915,7 +938,11 @@ class GeologicalService:
             png = derived / f"{op}_preview.png" if op != "tmi" else derived / "tmi_preview.png"
             raps = derived / "raps.json"
             raps_png = derived / "raps_preview.png"
-            is_raps = op == "radially_averaged_power_spectrum"
+            is_raps = op in {
+                "radially_averaged_power_spectrum",
+                "spectral_depth",
+            }
+            spectral_json = derived / "spectral_depth.json"
             products.append(
                 {
                     "operation": op,
@@ -933,6 +960,9 @@ class GeologicalService:
                     ),
                     "raps_relpath": (
                         f"working/derived/{raps.name}" if is_raps and raps.exists() else None
+                    ),
+                    "spectral_depth_exists": (
+                        spectral_json.exists() if op == "spectral_depth" else False
                     ),
                 }
             )
@@ -974,9 +1004,44 @@ class GeologicalService:
                     if (lineament_dir / "candidate_lineaments.geojson").exists()
                     else None
                 ),
+                "csv_relpath": (
+                    "working/derived/lineaments/candidate_lineaments.csv"
+                    if (lineament_dir / "candidate_lineaments.csv").exists()
+                    else None
+                ),
                 "qc": lineament_qc,
             }
         )
+        depth_entry = (record.processing_report or {}).get("depth_to_magnetic_sources")
+        if depth_entry:
+            products.append(
+                {
+                    "operation": "depth_to_magnetic_sources",
+                    "title": "Depth to magnetic sources",
+                    "summary": (
+                        "Spector–Grant / Euler / SPI comparison. Not automatically "
+                        "crystalline basement. NOT_VALIDATED."
+                    ),
+                    "units": "m",
+                    "geotiff_exists": (
+                        derived / "depth" / "spi_depth.tif"
+                    ).exists(),
+                    "preview_exists": (
+                        derived / "depth" / "spi_depth_preview.png"
+                    ).exists(),
+                    "geotiff_relpath": (
+                        "working/derived/depth/spi_depth.tif"
+                        if (derived / "depth" / "spi_depth.tif").exists()
+                        else None
+                    ),
+                    "preview_relpath": (
+                        "working/derived/depth/spi_depth_preview.png"
+                        if (derived / "depth" / "spi_depth_preview.png").exists()
+                        else None
+                    ),
+                    "qc": depth_entry.get("comparison"),
+                }
+            )
         prov = dict(record.provenance or {})
         proc = dict(record.processing_report or {})
         inspect = dict(record.inspect_report or {})
@@ -992,6 +1057,8 @@ class GeologicalService:
             "supported_operations": list(SUPPORTED_OPERATIONS),
             "operation_catalog": operation_catalog(),
             "candidate_lineaments": prov.get("candidate_lineaments"),
+            "depth_to_magnetic_sources": depth_entry,
+            "independent_depth_surface": proc.get("independent_depth_surface"),
             "products": products,
             "processing_history": history,
             "gridding_reconciliation": proc.get("gridding_reconciliation"),
@@ -1031,12 +1098,14 @@ class GeologicalService:
 
         from ssri_model.geological.magnetic_processing import (
             OPERATION_RAPS,
+            OPERATION_SPECTRAL_DEPTH,
             OPERATION_TMI,
             SOFTWARE_ID,
             SOFTWARE_VERSION,
             SUPPORTED_OPERATIONS,
             append_processing_history,
             build_operation_provenance,
+            canonicalize_magnetic_operation,
             grid_stats,
             merge_magnetic_params,
             publication_comparison_notes,
@@ -1050,18 +1119,21 @@ class GeologicalService:
 
         record = self.storage.get(geo_id)
         self._require_validated_tmi(record)
-        op = (operation or "").strip().lower()
+        op = canonicalize_magnetic_operation(operation)
         if op not in SUPPORTED_OPERATIONS:
             raise ManualTrainingError(
                 f"Unsupported operation '{operation}'.",
                 code="MAGNETIC_OPERATION",
             )
 
+        prov = dict(record.provenance or {})
+        use_abeokuta = bool(prov.get("abeokuta_tmi_preset_id"))
         mag_params = merge_magnetic_params(
             {
-                **(dict((record.provenance or {}).get("publication_magnetic_params") or {})),
+                **(dict(prov.get("publication_magnetic_params") or {})),
                 **(params or {}),
-            }
+            },
+            use_abeokuta_defaults=use_abeokuta,
         )
 
         derived = self.storage.dataset_dir(geo_id) / "working" / "derived"
@@ -1101,7 +1173,7 @@ class GeologicalService:
         stats: dict[str, Any] = {}
         units = str(op_meta.get("units") or "")
 
-        if op == OPERATION_RAPS:
+        if op in {OPERATION_RAPS, OPERATION_SPECTRAL_DEPTH}:
             raps_path = derived / "raps.json"
             raps_path.write_text(json.dumps(product, indent=2), encoding="utf-8")
             raps_png = derived / "raps_preview.png"
@@ -1114,10 +1186,30 @@ class GeologicalService:
                 "raps_json": sha256_file(raps_path),
                 "preview_png": sha256_file(raps_png),
             }
+            if op == OPERATION_SPECTRAL_DEPTH:
+                depth_path = derived / "spectral_depth.json"
+                depth_payload = (
+                    product.get("depth_interpretation")
+                    if isinstance(product, dict)
+                    else None
+                )
+                depth_path.write_text(
+                    json.dumps(depth_payload or {}, indent=2), encoding="utf-8"
+                )
+                outputs["spectral_depth_json"] = "working/derived/spectral_depth.json"
+                out_checksums["spectral_depth_json"] = sha256_file(depth_path)
             stats = {
-                "n_bins": product.get("n_bins"),
-                "wavenumber_count": len(product.get("wavenumber_rad_per_m") or []),
-                "depth_interpretation": product.get("depth_interpretation"),
+                "n_bins": product.get("n_bins") if isinstance(product, dict) else None,
+                "wavenumber_count": len(
+                    (product.get("wavenumber_rad_per_m") or [])
+                    if isinstance(product, dict)
+                    else []
+                ),
+                "depth_interpretation": (
+                    product.get("depth_interpretation")
+                    if isinstance(product, dict)
+                    else None
+                ),
             }
         else:
             assert isinstance(product, np.ndarray)
@@ -1385,6 +1477,559 @@ class GeologicalService:
             "products": self.list_magnetic_products(geo_id),
         }
         return record, report
+
+    def run_research_workflow(
+        self,
+        geo_id: str,
+        *,
+        resolution: float = 100.0,
+        nodata: float = -9999.0,
+        inclination_deg: float | None = None,
+        declination_deg: float | None = None,
+        gaussian_central_wavelength_m: float | None = None,
+        gaussian_std: float | None = None,
+        run_rte: bool = True,
+        run_lineaments: bool = True,
+        run_depth: bool = True,
+        structural_index: float = 1.0,
+    ):
+        """Dataset-scoped research pipeline for an arbitrary validated TMI survey.
+
+        Runs only against ``geo_id`` storage. Never copies Abeokuta artifacts.
+        Original upload remains immutable.
+        """
+        record = self.storage.get(geo_id)
+        self._require_validated_tmi(record)
+        steps: list[dict[str, Any]] = []
+        param_overrides: dict[str, Any] = {}
+        if inclination_deg is not None:
+            param_overrides["inclination_deg"] = inclination_deg
+        if declination_deg is not None:
+            param_overrides["declination_deg"] = declination_deg
+        if gaussian_central_wavelength_m is not None:
+            param_overrides["gaussian_central_wavelength_m"] = (
+                gaussian_central_wavelength_m
+            )
+        if gaussian_std is not None:
+            param_overrides["gaussian_std"] = gaussian_std
+
+        # Persist declared geomagnetic params on this dataset only
+        if param_overrides:
+            prov = dict(record.provenance or {})
+            pub = dict(prov.get("publication_magnetic_params") or {})
+            pub.update(param_overrides)
+            pub["source"] = pub.get("source") or "operator_declared_for_dataset"
+            prov["publication_magnetic_params"] = pub
+            record.provenance = prov
+            self.storage.save(record)
+
+        depth_report = None
+        try:
+            derived = self.storage.dataset_dir(geo_id) / "working" / "derived"
+            if not (derived / "tmi_grid_arrays.npz").exists():
+                record, proc = self.process_tmi(
+                    geo_id, resolution=float(resolution), nodata=nodata
+                )
+                steps.append(
+                    {
+                        "step": "process_tmi",
+                        "ok": True,
+                        "summary": proc.get("processing_method"),
+                    }
+                )
+
+            ops = [
+                "first_vertical_derivative",
+                "total_horizontal_derivative",
+                "analytic_signal",
+                "tilt_derivative",
+                "radially_averaged_power_spectrum",
+                "spectral_depth",
+            ]
+            if run_rte:
+                ops.insert(0, "rte")
+                ops.insert(1, "gaussian")
+
+            for op in ops:
+                try:
+                    record, report = self.run_magnetic_operation(
+                        geo_id,
+                        operation=op,
+                        params=param_overrides or None,
+                        resolution=resolution,
+                        nodata=nodata,
+                    )
+                    steps.append(
+                        {
+                            "step": f"magnetic:{op}",
+                            "ok": True,
+                            "operation": op,
+                        }
+                    )
+                except ManualTrainingError as exc:
+                    steps.append(
+                        {
+                            "step": f"magnetic:{op}",
+                            "ok": False,
+                            "operation": op,
+                            "error": exc.message,
+                            "code": exc.code,
+                        }
+                    )
+                    # RTE without I/D should not abort derivatives / depth
+                    if op in {"rte", "gaussian"}:
+                        continue
+                    raise
+
+            if run_lineaments:
+                record, lin = self.extract_candidate_lineaments(geo_id, nodata=nodata)
+                steps.append(
+                    {
+                        "step": "candidate_lineaments",
+                        "ok": True,
+                        "n_lineaments": (lin.get("statistics") or {}).get(
+                            "n_lineaments"
+                        ),
+                    }
+                )
+
+            if run_depth:
+                record, depth_report = self.run_depth_analysis(
+                    geo_id,
+                    structural_index=structural_index,
+                    nodata=nodata,
+                )
+                steps.append(
+                    {
+                        "step": "depth_to_magnetic_sources",
+                        "ok": True,
+                        "suitability": depth_report.get("suitability"),
+                    }
+                )
+        except Exception as exc:
+            record = self.storage.get(geo_id)
+            base = dict(record.processing_report or {})
+            base["research_workflow"] = {
+                "at": _utc_now(),
+                "geo_id": geo_id,
+                "steps": steps,
+                "failed": True,
+                "error": str(getattr(exc, "message", None) or exc),
+                "scientific_validation_status": "NOT_VALIDATED",
+                "not_injected_into_assess": True,
+            }
+            record.processing_report = base
+            record.processing_status = "processing_failed"
+            self.storage.save(record)
+            raise
+
+        base = dict(record.processing_report or {})
+        base["research_workflow"] = {
+            "at": _utc_now(),
+            "geo_id": geo_id,
+            "steps": steps,
+            "scientific_validation_status": "NOT_VALIDATED",
+            "not_injected_into_assess": True,
+        }
+        record.processing_report = base
+        # Do not mark failed if only optional RTE failed
+        failed_required = [
+            s
+            for s in steps
+            if not s.get("ok")
+            and s.get("step") not in {"magnetic:rte", "magnetic:gaussian"}
+        ]
+        if failed_required:
+            record.processing_status = "processing_failed"
+        else:
+            record.processing_status = "processed"
+        self.storage.save(record)
+        return record, {
+            "geo_id": geo_id,
+            "steps": steps,
+            "products": self.list_magnetic_products(geo_id),
+            "depth_analysis": depth_report,
+            "scientific_validation_status": "NOT_VALIDATED",
+        }
+
+    def run_depth_analysis(
+        self,
+        geo_id: str,
+        *,
+        methods: list[str] | None = None,
+        structural_index: float = 1.0,
+        euler_window: int = 7,
+        euler_step: int = 3,
+        spectral_bands: list[dict[str, Any]] | None = None,
+        max_depth_m: float | None = None,
+        nodata: float = -9999.0,
+    ):
+        """Run spectral / Euler / SPI depth-to-magnetic-source estimators.
+
+        Results are compared side-by-side and never silently averaged.
+        """
+        import json
+
+        import numpy as np
+
+        from ssri_model.geological.magnetic_depth_estimation import (
+            OPERATION_EULER,
+            OPERATION_SPECTRAL_DEPTH,
+            OPERATION_SPI,
+            assess_grid_suitability,
+            compare_depth_methods,
+            euler_deconvolution_3d,
+            euler_structural_index_comparison,
+            source_parameter_imaging,
+            spector_grant_depth_from_raps,
+        )
+        from ssri_model.geological.magnetic_processing import (
+            SOFTWARE_VERSION,
+            append_processing_history,
+            radially_averaged_power_spectrum,
+            sha256_file,
+            write_geotiff,
+            write_preview_png,
+            write_raps_chart_png,
+        )
+
+        record = self.storage.get(geo_id)
+        self._require_validated_tmi(record)
+        derived = self.storage.dataset_dir(geo_id) / "working" / "derived"
+        npz_path = derived / "tmi_grid_arrays.npz"
+        if not npz_path.exists():
+            self.process_tmi(geo_id, resolution=100.0, nodata=nodata)
+            record = self.storage.get(geo_id)
+        data = np.load(npz_path)
+        grid = data["grid"]
+        mask = data["mask"].astype(bool)
+        dx = float(data["dx"][0])
+        dy = float(data["dy"][0])
+        xmin = float(data["xmin"][0])
+        ymax = float(data["ymax"][0])
+        nd = float(data["nodata"][0]) if "nodata" in data.files else float(nodata)
+
+        suitability = assess_grid_suitability(grid, mask, dx=dx, dy=dy)
+        if not suitability["suitable"]:
+            raise ManualTrainingError(
+                "Depth analysis blocked: " + "; ".join(suitability["blocking"]),
+                code="DEPTH_UNSUITABLE",
+            )
+
+        requested = [m.strip().lower() for m in (methods or [
+            OPERATION_SPECTRAL_DEPTH,
+            OPERATION_EULER,
+            OPERATION_SPI,
+        ])]
+        results: list[dict[str, Any]] = []
+        outputs: dict[str, Any] = {}
+        depth_dir = derived / "depth"
+        depth_dir.mkdir(parents=True, exist_ok=True)
+        processing_crs = record.working_crs or "EPSG:32631"
+
+        if OPERATION_SPECTRAL_DEPTH in requested or "spectral" in requested:
+            raps_path = derived / "raps.json"
+            if raps_path.exists():
+                raps = json.loads(raps_path.read_text(encoding="utf-8"))
+            else:
+                raps, _ = radially_averaged_power_spectrum(
+                    grid, mask, dx=dx, dy=dy, nodata=nd
+                )
+                raps_path.write_text(json.dumps(raps, indent=2), encoding="utf-8")
+                write_raps_chart_png(derived / "raps_preview.png", raps)
+            spectral = spector_grant_depth_from_raps(raps, bands=spectral_bands)
+            raps = {**raps, "depth_interpretation": spectral}
+            raps_path.write_text(json.dumps(raps, indent=2), encoding="utf-8")
+            (depth_dir / "spectral_depth.json").write_text(
+                json.dumps(spectral, indent=2), encoding="utf-8"
+            )
+            outputs["spectral_depth_json"] = "working/derived/depth/spectral_depth.json"
+            results.append(spectral)
+
+        if OPERATION_EULER in requested or "euler" in requested:
+            euler = euler_deconvolution_3d(
+                grid,
+                mask,
+                dx=dx,
+                dy=dy,
+                xmin=xmin,
+                ymax=ymax,
+                structural_index=structural_index,
+                window=euler_window,
+                step=euler_step,
+                max_depth_m=max_depth_m,
+                nodata=nd,
+            )
+            euler_store = {k: v for k, v in euler.items()}
+            (depth_dir / "euler_solutions.json").write_text(
+                json.dumps(euler_store, indent=2), encoding="utf-8"
+            )
+            outputs["euler_solutions_json"] = "working/derived/depth/euler_solutions.json"
+            results.append(euler)
+            # Multi-SI comparison — never present one SI as uniquely correct
+            si_cmp = euler_structural_index_comparison(
+                grid,
+                mask,
+                dx=dx,
+                dy=dy,
+                xmin=xmin,
+                ymax=ymax,
+                structural_indices=[0.0, 0.5, 1.0, 2.0],
+                window=euler_window,
+                step=euler_step,
+                max_depth_m=max_depth_m,
+                nodata=nd,
+            )
+            (depth_dir / "euler_si_comparison.json").write_text(
+                json.dumps(si_cmp, indent=2), encoding="utf-8"
+            )
+            outputs["euler_si_comparison_json"] = (
+                "working/derived/depth/euler_si_comparison.json"
+            )
+            # Also store per-SI primary solution stats under operator SI
+            euler["structural_index_comparison"] = si_cmp
+
+        if OPERATION_SPI in requested or "spi" in requested:
+            spi = source_parameter_imaging(
+                grid,
+                mask,
+                dx=dx,
+                dy=dy,
+                xmin=xmin,
+                ymax=ymax,
+                nodata=nd,
+                max_depth_m=max_depth_m,
+            )
+            depth_grid = spi.pop("depth_grid")
+            valid_mask = spi.pop("valid_mask")
+            gmeta = {
+                "xmin": xmin,
+                "ymax": ymax,
+                "resolution_x_m": dx,
+                "resolution_y_m": dy,
+                "resolution": dx,
+                "dx_m": dx,
+                "dy_m": dy,
+            }
+            tif = depth_dir / "spi_depth.tif"
+            png = depth_dir / "spi_depth_preview.png"
+            write_geotiff(
+                tif,
+                depth_grid,
+                gmeta,
+                crs=processing_crs,
+                nodata=nd,
+                tags={"LAYER": "spi_depth_to_magnetic_source", "USED_IN_INFERENCE": "false"},
+            )
+            write_preview_png(
+                png,
+                depth_grid,
+                valid_mask,
+                title="SPI depth to magnetic sources (m)",
+                cmap="viridis_r",
+                units="m",
+            )
+            (depth_dir / "spi_summary.json").write_text(
+                json.dumps(spi, indent=2), encoding="utf-8"
+            )
+            outputs["spi_geotiff"] = "working/derived/depth/spi_depth.tif"
+            outputs["spi_preview"] = "working/derived/depth/spi_depth_preview.png"
+            outputs["spi_summary_json"] = "working/derived/depth/spi_summary.json"
+            results.append(spi)
+
+        comparison = compare_depth_methods(results)
+        (depth_dir / "depth_comparison.json").write_text(
+            json.dumps(comparison, indent=2), encoding="utf-8"
+        )
+        outputs["depth_comparison_json"] = "working/derived/depth/depth_comparison.json"
+
+        entry = {
+            "at": _utc_now(),
+            "operation": "depth_to_magnetic_sources",
+            "methods": requested,
+            "suitability": suitability,
+            "results": [
+                {
+                    "operation": r.get("operation"),
+                    "ok": r.get("ok"),
+                    "statistics": r.get("statistics"),
+                    "n_accepted": r.get("n_accepted"),
+                    "n_rejected": r.get("n_rejected"),
+                    "method": r.get("method"),
+                    "limitations": r.get("limitations"),
+                }
+                for r in results
+            ],
+            "comparison": comparison,
+            "outputs": outputs,
+            "output_checksums": {k: sha256_file(self.storage.resolve_under(geo_id, v))
+                                 for k, v in outputs.items()
+                                 if isinstance(v, str)},
+            "scientific_validation_status": "NOT_VALIDATED",
+            "software_version": SOFTWARE_VERSION,
+            "not_injected_into_assess": True,
+        }
+        history = append_processing_history(derived / "processing_history.json", entry)
+        base = dict(record.processing_report or {})
+        base["depth_to_magnetic_sources"] = entry
+        base["processing_history"] = history
+        record.processing_report = base
+        self.storage.save(record)
+        self.storage.append_event(
+            {
+                "event": "depth_to_magnetic_sources",
+                "geo_id": geo_id,
+                "at": _utc_now(),
+                "methods": requested,
+            }
+        )
+        return record, {
+            "suitability": suitability,
+            "results": results,
+            "comparison": comparison,
+            "outputs": outputs,
+            "entry": entry,
+        }
+
+    def interpolate_independent_depth_surface(
+        self,
+        geo_id: str,
+        *,
+        resolution_m: float = 100.0,
+        power: float = 2.0,
+        nodata: float = -9999.0,
+    ):
+        """IDW surface from catalogue depth/overburden points — never from TMI."""
+        import json
+
+        from ssri_model.geological.independent_depth_surface import (
+            build_independent_depth_surface,
+        )
+        from ssri_model.geological.magnetic_processing import (
+            sha256_file,
+            write_geotiff,
+            write_preview_png,
+        )
+        from ssri_model.geological.models import (
+            MEASUREMENT_DEPTH_TO_BEDROCK,
+            MEASUREMENT_OVERBURDEN_THICKNESS,
+            canonicalize_measurement_type,
+        )
+
+        record = self.storage.get(geo_id)
+        mt = canonicalize_measurement_type(record.measurement_type)
+        if mt not in {MEASUREMENT_OVERBURDEN_THICKNESS, MEASUREMENT_DEPTH_TO_BEDROCK}:
+            raise ManualTrainingError(
+                "Independent depth/overburden surface requires measurement_type "
+                "overburden_thickness or depth_to_bedrock. Magnetic TMI alone cannot "
+                "produce a defensible overburden thickness map.",
+                code="DEPTH_SURFACE_WRONG_TYPE",
+            )
+        if record.validation_status != "validated":
+            raise ManualTrainingError(
+                "Validate the depth/overburden dataset before interpolation.",
+                code="NOT_VALIDATED_FOR_SURFACE",
+            )
+        if not record.crs or not record.units:
+            raise ManualTrainingError(
+                "CRS and units must be declared before interpolation.",
+                code="METADATA_REQUIRED",
+            )
+        original = self.storage.resolve_under(
+            geo_id, record.original_relpath or f"original/{record.original_filename}"
+        )
+        if not original.exists():
+            raise ManualTrainingError("Original observation file missing.", code="MISSING_ORIGINAL")
+        content = original.read_bytes()
+        result = build_independent_depth_surface(
+            content,
+            measurement_type=mt,
+            crs=record.crs,
+            units=record.units,
+            resolution_m=resolution_m,
+            power=power,
+            x_column=record.x_column,
+            y_column=record.y_column,
+            z_column=record.value_column,
+            nodata=nodata,
+        )
+        derived = self.storage.dataset_dir(geo_id) / "working" / "derived" / "depth_surface"
+        derived.mkdir(parents=True, exist_ok=True)
+        gmeta = {
+            "xmin": result["interpolation"]["xmin"],
+            "ymax": result["interpolation"]["ymax"],
+            "resolution_x_m": result["interpolation"]["dx_m"],
+            "resolution_y_m": result["interpolation"]["dy_m"],
+            "resolution": result["interpolation"]["dx_m"],
+            "dx_m": result["interpolation"]["dx_m"],
+            "dy_m": result["interpolation"]["dy_m"],
+        }
+        tif = derived / "independent_depth_surface.tif"
+        png = derived / "independent_depth_surface_preview.png"
+        write_geotiff(
+            tif,
+            result["grid"],
+            gmeta,
+            crs=record.crs,
+            nodata=nodata,
+            tags={
+                "LAYER": mt,
+                "INTERPOLATION": "IDW",
+                "USED_IN_INFERENCE": "false",
+                "NOT_FROM_TMI": "true",
+            },
+        )
+        write_preview_png(
+            png,
+            result["grid"],
+            result["mask"],
+            title=f"{mt} (IDW, {record.units})",
+            cmap="YlGnBu",
+            units=record.units,
+        )
+        obs_csv = derived / "observations.csv"
+        with obs_csv.open("w", encoding="utf-8", newline="") as fh:
+            fh.write("x,y,z\n")
+            for x, y, z in zip(
+                result["observations"]["x"],
+                result["observations"]["y"],
+                result["observations"]["z"],
+                strict=False,
+            ):
+                fh.write(f"{x},{y},{z}\n")
+        summary = {
+            k: v
+            for k, v in result.items()
+            if k not in {"grid", "mask"}
+        }
+        summary["outputs"] = {
+            "geotiff": "working/derived/depth_surface/independent_depth_surface.tif",
+            "preview_png": "working/derived/depth_surface/independent_depth_surface_preview.png",
+            "observations_csv": "working/derived/depth_surface/observations.csv",
+        }
+        summary["output_checksums"] = {
+            "geotiff": sha256_file(tif),
+            "preview_png": sha256_file(png),
+            "observations_csv": sha256_file(obs_csv),
+        }
+        (derived / "surface_summary.json").write_text(
+            json.dumps(summary, indent=2), encoding="utf-8"
+        )
+        base = dict(record.processing_report or {})
+        base["independent_depth_surface"] = summary
+        record.processing_report = base
+        record.processing_status = "processed"
+        self.storage.save(record)
+        self.storage.append_event(
+            {
+                "event": "independent_depth_surface",
+                "geo_id": geo_id,
+                "at": _utc_now(),
+                "measurement_type": mt,
+                "n_observations": result["observations"]["n"],
+            }
+        )
+        return record, summary
 
     def set_compatibility_decision(
         self,

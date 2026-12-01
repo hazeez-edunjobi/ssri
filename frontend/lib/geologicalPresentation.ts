@@ -460,6 +460,128 @@ export function formatLengthKm(lengthM: number | null): string {
   return `${lengthM.toFixed(0)} m`;
 }
 
+/** Client-facing geophysical measurement taxonomy (catalogue, not Stage 2.5). */
+export type MeasurementFamily =
+  | "tmi"
+  | "gravity"
+  | "overburden"
+  | "depth"
+  | "lineament"
+  | "other"
+  | "undeclared";
+
+export function measurementFamily(
+  measurementType: string | null | undefined,
+): MeasurementFamily {
+  const key = (measurementType || "").toLowerCase().replace(/[\s-]+/g, "_");
+  if (!key) return "undeclared";
+  if (
+    key === "total_magnetic_intensity" ||
+    key === "tmi" ||
+    key.includes("magnetic_intensity")
+  ) {
+    return "tmi";
+  }
+  if (
+    key.includes("gravity") ||
+    key.includes("bouguer") ||
+    key === "gravity_anomaly"
+  ) {
+    return "gravity";
+  }
+  if (key.includes("overburden") || key === "thickness") return "overburden";
+  if (key.includes("depth") || key.includes("basement") || key.includes("bedrock")) {
+    return "depth";
+  }
+  if (key.includes("lineament")) return "lineament";
+  return "other";
+}
+
+export function measurementTypeLabel(
+  measurementType: string | null | undefined,
+): string {
+  switch (measurementFamily(measurementType)) {
+    case "tmi":
+      return "Total Magnetic Intensity (TMI)";
+    case "gravity":
+      return "Gravity anomaly";
+    case "overburden":
+      return "Overburden thickness";
+    case "depth":
+      return "Depth to basement / bedrock";
+    case "lineament":
+      return "Candidate structural lineaments";
+    case "undeclared":
+      return "Measurement undeclared";
+    default:
+      return measurementType || "Other geophysical product";
+  }
+}
+
+export function measurementTypeBlurb(
+  measurementType: string | null | undefined,
+): string {
+  switch (measurementFamily(measurementType)) {
+    case "tmi":
+      return "Client magnetic survey readings (nT). Not EMAG2 and not a Stage 2.5 training package.";
+    case "gravity":
+      return "Gravity anomaly observations. Distinct from the regional WGM2012 assess-map layer.";
+    case "overburden":
+      return "Interpreted thickness of overlying material. Not derived from TMI by formula.";
+    case "depth":
+      return "Interpreted depth to basement/bedrock. Not interchangeable with overburden thickness.";
+    case "lineament":
+      return "Vector trends. Candidates until independently confirmed — not mapped faults.";
+    default:
+      return "Geophysical catalogue product for reporting and context only.";
+  }
+}
+
+export function measurementBadgeTone(
+  family: MeasurementFamily,
+): "moss" | "sky" | "amber" | "stone" | "leaf" {
+  switch (family) {
+    case "tmi":
+      return "moss";
+    case "gravity":
+      return "sky";
+    case "overburden":
+    case "depth":
+      return "amber";
+    case "lineament":
+      return "leaf";
+    default:
+      return "stone";
+  }
+}
+
+export function defaultUnitsForMeasurement(
+  measurementType: string | null | undefined,
+): string | null {
+  switch (measurementFamily(measurementType)) {
+    case "tmi":
+      return "nT";
+    case "gravity":
+      return "mGal";
+    case "overburden":
+    case "depth":
+      return "m";
+    default:
+      return null;
+  }
+}
+
+export function catalogueCoverageLabel(dataset: GeologicalDataset): string {
+  if (dataset.display_bbox_wgs84?.length === 4) {
+    const [w, s, e, n] = dataset.display_bbox_wgs84;
+    return `WGS84 ${w.toFixed(2)}–${e.toFixed(2)}°E, ${s.toFixed(2)}–${n.toFixed(2)}°N`;
+  }
+  if (dataset.coverage_bbox?.length === 4 && dataset.crs) {
+    return `Coverage in ${dataset.crs} (display footprint pending)`;
+  }
+  return "Coverage not yet verified";
+}
+
 export function statusBadges(input: {
   dataset: GeologicalDataset | null;
   validation: ValidationReport | null;

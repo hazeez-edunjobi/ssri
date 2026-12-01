@@ -47,6 +47,8 @@ type Props = {
   valueRangeLabel: string | null;
   focusToken?: number;
   focusMode?: "all" | "selected";
+  rasterOpacity?: number;
+  onCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
 };
 
 /**
@@ -69,6 +71,8 @@ export function GeologicalSurveyMap({
   valueRangeLabel,
   focusToken = 0,
   focusMode = "all",
+  rasterOpacity = 1,
+  onCanvasReady,
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -226,7 +230,9 @@ export function GeologicalSurveyMap({
       features: showLineaments ? lineamentFeatures : [],
       selectedId: selectedLineamentId,
       showLineaments,
+      rasterOpacity,
     });
+    onCanvasReady?.(canvas);
   }, [
     size,
     transform,
@@ -235,6 +241,8 @@ export function GeologicalSurveyMap({
     showLineaments,
     lineamentFeatures,
     selectedLineamentId,
+    rasterOpacity,
+    onCanvasReady,
   ]);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -486,6 +494,7 @@ function drawMap(
     features: LineamentFeature[];
     selectedId: string | null;
     showLineaments: boolean;
+    rasterOpacity: number;
   },
 ) {
   const {
@@ -497,6 +506,7 @@ function drawMap(
     features,
     selectedId,
     showLineaments,
+    rasterOpacity,
   } = args;
 
   const bg = ctx.createLinearGradient(0, 0, 0, height);
@@ -514,7 +524,9 @@ function drawMap(
   // Product chart PNG: letterbox inside the equal-aspect frame (no CSS stretch).
   // Matplotlib titles/colorbars stay in-image; we do not pretend they are georeferenced.
   if (previewImage && !showLineaments) {
+    ctx.globalAlpha = Math.max(0.05, Math.min(1, rasterOpacity));
     drawContainedImage(ctx, previewImage, frame);
+    ctx.globalAlpha = 1;
   } else {
     ctx.fillStyle = "#c8d4ba";
     ctx.fillRect(frame.x, frame.y, frame.width, frame.height);
@@ -528,6 +540,7 @@ function drawMap(
         1.2,
         Math.min(2.8, 180 / Math.sqrt(surveyPoints.length)),
       );
+      ctx.globalAlpha = Math.max(0.05, Math.min(1, rasterOpacity));
       for (const p of surveyPoints) {
         const [px, py] = worldToScreen(p.x, p.y, transform);
         ctx.fillStyle = colorForValue(p.z, zmin, zmax);
@@ -535,9 +548,9 @@ function drawMap(
         ctx.arc(px, py, radius, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.globalAlpha = 1;
     } else if (previewImage) {
-      // Best-effort product context under lineaments: contain, reduced opacity.
-      ctx.globalAlpha = 0.35;
+      ctx.globalAlpha = Math.max(0.05, Math.min(1, rasterOpacity)) * 0.45;
       drawContainedImage(ctx, previewImage, frame);
       ctx.globalAlpha = 1;
     }

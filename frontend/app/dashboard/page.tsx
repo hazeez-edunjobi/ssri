@@ -1199,10 +1199,10 @@ function AssessmentWorkspace() {
             data-testid="gravity-layer-status"
           >
             {gravityState === "ready"
-              ? "Optional map overlay ready (not required for assessment)."
+              ? "Regional WGM2012 Complete Spherical Bouguer anomaly (coarse global product). Not a client gravity survey and not required for assessment."
               : gravityState === "unavailable"
                 ? formatGravityUnavailableMessage(gravityError)
-                : "Loading optional WGM2012 Bouguer overlay…"}
+                : "Loading optional regional WGM2012 Bouguer overlay…"}
           </p>
           {gravityMeta ? (
             <div className="mt-2 space-y-1 text-[11px] text-stone">

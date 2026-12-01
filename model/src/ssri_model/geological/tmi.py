@@ -774,22 +774,68 @@ def process_tmi_to_grid(
     y_column: str | int | None = None,
     z_column: str | int | None = None,
     nodata: float = -9999.0,
+    display_name: str | None = None,
 ) -> dict[str, Any]:
-    """Produce a derived TMI grid without modifying the original upload."""
+    """Produce a derived TMI grid without modifying the original upload.
+
+    Uses the same scatter-bin lattice as the verified magnetic pipeline and
+    writes ``tmi_grid_arrays.npz`` so dataset-scoped derivatives/depth can run
+    for arbitrary client surveys (not only Abeokuta).
+    """
+    import json
+
+    from ssri_model.geological.magnetic_processing import (
+        OPERATION_TMI,
+        grid_points_to_array,
+        write_geotiff,
+        write_preview_png,
+    )
+
     parsed = parse_tmi_points(
         content, x_column=x_column, y_column=y_column, z_column=z_column
     )
     if not parsed.get("ok") or not parsed["xs"]:
         raise ValueError(parsed.get("error") or "No points to process.")
-    grid, meta = grid_tmi_nearest(
-        parsed["xs"], parsed["ys"], parsed["zs"], resolution=resolution, nodata=nodata
+
+    xs = np.asarray(parsed["xs"], dtype=np.float64)
+    ys = np.asarray(parsed["ys"], dtype=np.float64)
+    zs = np.asarray(parsed["zs"], dtype=np.float64)
+    res = float(resolution) if float(resolution) >= 1.0 else 100.0
+    grid, mask, gmeta = grid_points_to_array(
+        xs, ys, zs, resolution=res, nodata=nodata, method="scatter_bin"
     )
-    write_tmi_geotiff(out_tif, grid, meta, crs=crs)
+    gmeta["resolution"] = gmeta["resolution_x_m"]
+    write_geotiff(
+        out_tif,
+        grid,
+        gmeta,
+        crs=crs,
+        nodata=nodata,
+        tags={"OPERATION": OPERATION_TMI, "SOURCE_CRS": crs, "GEO_ID": source_geo_id},
+    )
+    preview = out_tif.with_name("tmi_preview.png")
+    title = f"TMI ({display_name})" if display_name else "TMI"
+    preview_stats = write_preview_png(
+        preview, grid, mask, title=title, cmap="RdBu_r", units=(units or "nT")
+    )
+
+    derived_dir = out_tif.parent
+    np.savez_compressed(
+        derived_dir / "tmi_grid_arrays.npz",
+        grid=grid,
+        mask=mask.astype(np.uint8),
+        dx=np.array([gmeta["resolution_x_m"]], dtype=np.float64),
+        dy=np.array([gmeta["resolution_y_m"]], dtype=np.float64),
+        xmin=np.array([gmeta["xmin"]], dtype=np.float64),
+        ymax=np.array([gmeta["ymax"]], dtype=np.float64),
+        nodata=np.array([nodata], dtype=np.float64),
+    )
+
     report = {
         "source_dataset_id": source_geo_id,
-        "processing_method": meta["method"],
+        "processing_method": gmeta["method"],
         "parameters": {
-            "resolution": resolution,
+            "resolution_m": res,
             "nodata": nodata,
             "column_mapping": {
                 "x_column": x_column,
@@ -798,20 +844,48 @@ def process_tmi_to_grid(
             },
         },
         "crs": crs,
-        "resolution": resolution,
+        "source_crs": crs,
+        "processing_crs": crs,
+        "resolution": res,
         "nodata": nodata,
         "units": (units or "").strip() or "unknown",
-        "grid": {k: meta[k] for k in ("width", "height", "xmin", "ymin", "xmax", "ymax")},
+        "grid": {
+            k: gmeta[k]
+            for k in (
+                "width",
+                "height",
+                "xmin",
+                "ymin",
+                "xmax",
+                "ymax",
+                "method",
+                "nodata_cells",
+                "filled_cells",
+                "cells_populated_by_direct_observations",
+                "cells_populated_by_interpolation",
+                "cells_remaining_nodata",
+                "collision_cells_mean_aggregated",
+                "resolution_x_m",
+                "resolution_y_m",
+            )
+            if k in gmeta
+        },
+        "grid_statistics": preview_stats,
+        "tmi_statistics": _tmi_stats(parsed["zs"]),
         "derived_relpath": "working/derived/tmi_grid.tif",
+        "preview_relpath": "working/derived/tmi_preview.png",
+        "arrays_npz": "working/derived/tmi_grid_arrays.npz",
         "software": SOFTWARE_ID,
         "software_version": SOFTWARE_VERSION,
         "processed_at": _utc_now(),
         "raw_source_unmodified": True,
         "geophysical_transforms_applied": [],
         "notes": [
+            "Gridded with scatter_bin (empty cells remain NoData; collisions use mean).",
             "No reduction-to-pole, upward continuation, or regional-residual "
-            "separation was applied.",
+            "separation was applied in this base step.",
             "Raw TMI is not assumed to be residual magnetic anomaly.",
+            "TMI is never reinterpreted as elevation, basement depth, or overburden.",
         ],
         "feature_compatibility": assess_feature_compatibility(
             crs=crs,
@@ -819,11 +893,10 @@ def process_tmi_to_grid(
             spatial=_spatial_assessment(parsed["xs"], parsed["ys"]),
             tmi_stats=_tmi_stats(parsed["zs"]),
         ),
+        "scientific_validation_status": "NOT_VALIDATED",
     }
     provenance_json.parent.mkdir(parents=True, exist_ok=True)
-    provenance_json.write_text(
-        __import__("json").dumps(report, indent=2), encoding="utf-8"
-    )
+    provenance_json.write_text(json.dumps(report, indent=2), encoding="utf-8")
     return report
 
 

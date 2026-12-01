@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 
 import {
   directionBins,
+  measurementFamily,
+  measurementTypeLabel,
   parseLineamentGeoJson,
   presentPipelineSteps,
   productDisplayTitle,
@@ -87,5 +89,18 @@ describe("geologicalPresentation", () => {
     assert.equal(productDisplayTitle({ operation: "first_horizontal_derivative" }), "Edge strength (THG)");
     const bins = directionBins(parsed.features);
     assert.ok(bins.some((b) => b.key === "NE" && b.count === 1));
+  });
+
+  it("classifies geophysical measurement families without confusing depth and thickness", () => {
+    assert.equal(measurementFamily("total_magnetic_intensity"), "tmi");
+    assert.equal(measurementFamily("gravity_anomaly"), "gravity");
+    assert.equal(measurementFamily("overburden_thickness"), "overburden");
+    assert.equal(measurementFamily("depth_to_bedrock"), "depth");
+    assert.equal(measurementFamily("depth_to_basement"), "depth");
+    assert.equal(measurementTypeLabel("depth_to_bedrock"), "Depth to basement / bedrock");
+    assert.notEqual(
+      measurementTypeLabel("depth_to_bedrock"),
+      measurementTypeLabel("overburden_thickness"),
+    );
   });
 });

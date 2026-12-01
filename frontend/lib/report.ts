@@ -336,7 +336,10 @@ export function buildAssessmentReportHtml(input: ReportInput): string {
   <ul>${notes.map((n) => `<li>${escapeHtml(n)}</li>`).join("")}</ul>
 
   <p class="muted">${escapeHtml(result.explanation)}</p>
-  <p class="muted">scientific_validation_status: NOT_VALIDATED · score_framing: relative susceptibility ranking · request ${escapeHtml(result.request_id)}</p>
+  <details>
+    <summary>Technical appendix</summary>
+    <p class="muted">scientific_validation_status: NOT_VALIDATED · score_framing: relative susceptibility ranking · request ${escapeHtml(result.request_id)} · checkpoint ${escapeHtml(String(result.checkpoint_sha256 ?? result.checkpoint_id ?? "—"))}</p>
+  </details>
 </body>
 </html>`;
 }

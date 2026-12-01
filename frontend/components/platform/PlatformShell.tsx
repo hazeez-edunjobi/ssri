@@ -17,7 +17,7 @@ import { Loader } from "@/components/ui/loader";
 const LINKS = [
   { href: "/workspace", label: "Dashboard" },
   { href: "/datasets", label: "Datasets" },
-  { href: "/geological", label: "Geological" },
+  { href: "/geological", label: "Geophysical" },
   { href: "/training", label: "Training" },
   { href: "/models", label: "Models" },
   { href: "/assessments", label: "Assessments" },
@@ -48,7 +48,7 @@ const BANNERS: Array<{
     prefix: "/geological",
     unsplash: "geology",
     alt: "Exposed rock layers and ground structure",
-    caption: "Client geological layers",
+    caption: "Geophysical datasets and survey products",
   },
   {
     prefix: "/training",

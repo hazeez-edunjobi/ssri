@@ -1,0 +1,391 @@
+{
+  "geo_id": "geo_be00a34ad6f4",
+  "at": "2026-12-01T10:52:49.061286+00:00",
+  "qc": {
+    "geo_id": "geo_be00a34ad6f4",
+    "display_name": "Abeokuta TMI sheet 260",
+    "original_filename": "sheet_260_Abeokuta.csv",
+    "content_sha256": "a9a10bc5d72c38d6ec7374b1f42cdb9b08e6a110604a4942867d62e3db434ed1",
+    "measurement_type": "total_magnetic_intensity",
+    "source_crs": "EPSG:32632",
+    "processing_crs": "EPSG:32631",
+    "units": "nT",
+    "validation_status": "validated",
+    "grid": {
+      "shape": [
+        554,
+        553
+      ],
+      "dx_m": 100.0,
+      "dy_m": 100.0,
+      "xmin": 500000.04193541675,
+      "ymax": 829048.4596274276,
+      "n_valid": 305067,
+      "n_total": 306362,
+      "tmi_min": -212.76046752929688,
+      "tmi_max": 221.46839904785156,
+      "tmi_mean": 58.74623107910156
+    },
+    "suitability": {
+      "suitable": true,
+      "blocking": [],
+      "warnings": [],
+      "n_valid_cells": 305067,
+      "dx_m": 100.0,
+      "dy_m": 100.0,
+      "ok_note": true
+    },
+    "display_bbox_wgs84": [
+      2.9941972842324627,
+      6.99464063350468,
+      3.505344249426165,
+      7.505944121732783
+    ],
+    "at": "2026-12-01T10:52:30.707589+00:00"
+  },
+  "lineament_statistics": {
+    "n_lineaments": 72,
+    "mean_azimuth_deg": 81.46972222222222,
+    "circular_mean_azimuth_deg": 80.99,
+    "dominant_bin_deg": [
+      90.0,
+      105.0
+    ],
+    "rose_bins_15deg": [
+      {
+        "bin_start_deg": 0.0,
+        "bin_end_deg": 15.0,
+        "count": 7
+      },
+      {
+        "bin_start_deg": 15.0,
+        "bin_end_deg": 30.0,
+        "count": 5
+      },
+      {
+        "bin_start_deg": 30.0,
+        "bin_end_deg": 45.0,
+        "count": 7
+      },
+      {
+        "bin_start_deg": 45.0,
+        "bin_end_deg": 60.0,
+        "count": 5
+      },
+      {
+        "bin_start_deg": 60.0,
+        "bin_end_deg": 75.0,
+        "count": 4
+      },
+      {
+        "bin_start_deg": 75.0,
+        "bin_end_deg": 90.0,
+        "count": 7
+      },
+      {
+        "bin_start_deg": 90.0,
+        "bin_end_deg": 105.0,
+        "count": 19
+      },
+      {
+        "bin_start_deg": 105.0,
+        "bin_end_deg": 120.0,
+        "count": 2
+      },
+      {
+        "bin_start_deg": 120.0,
+        "bin_end_deg": 135.0,
+        "count": 5
+      },
+      {
+        "bin_start_deg": 135.0,
+        "bin_end_deg": 150.0,
+        "count": 3
+      },
+      {
+        "bin_start_deg": 150.0,
+        "bin_end_deg": 165.0,
+        "count": 4
+      },
+      {
+        "bin_start_deg": 165.0,
+        "bin_end_deg": 180.0,
+        "count": 4
+      }
+    ],
+    "length_m": {
+      "count": 72,
+      "min": 500.0,
+      "max": 15773.263,
+      "mean": 2333.8564027777775,
+      "median": 1182.8425,
+      "total": 168037.661
+    },
+    "ne_sw_theme_note": "Publication-guided NE\u2013SW (~45\u00b0) theme is contextual interpretation. Compare rose bins qualitatively; do not claim confirmed fault mapping."
+  },
+  "spectral_depth": {
+    "operation": "spectral_depth",
+    "ok": true,
+    "method": {
+      "name": "Spector\u2013Grant spectral depth",
+      "formula": "ln P(k) \u2248 A \u2212 2 z k  \u21d2  z = \u2212slope/2 (k in rad/m, P = mean power)",
+      "terminology": "depth_to_magnetic_sources",
+      "not_automatically_basement": true,
+      "references_method_names": [
+        "Spector and Grant (1970) \u2014 radially averaged power spectrum depth estimation"
+      ]
+    },
+    "bands": [
+      {
+        "name": "deep_band",
+        "ok": true,
+        "k_min": 0.004716296912823267,
+        "k_max": 0.017824828038170287,
+        "k_convention": "angular_rad_per_m",
+        "formula": "ln P(k)=A-2zk \u21d2 z=-slope/2",
+        "n_points": 19,
+        "slope_lnP_per_rad_per_m": -442.4498800343123,
+        "slope_stderr": 14.85992616193452,
+        "intercept": 9.279100980645477,
+        "depth_to_magnetic_source_m": 221.22494001715614,
+        "depth_stderr_m": 7.42996308096726,
+        "fit_rmse_lnP": 0.2327522912465521,
+        "r_squared": 0.9811849686079073,
+        "rejected_reason": null
+      },
+      {
+        "name": "shallow_band",
+        "ok": true,
+        "k_min": 0.017824828038170287,
+        "k_max": 0.0309333591635173,
+        "k_convention": "angular_rad_per_m",
+        "formula": "ln P(k)=A-2zk \u21d2 z=-slope/2",
+        "n_points": 19,
+        "slope_lnP_per_rad_per_m": -76.62319498777566,
+        "slope_stderr": 4.039445574439628,
+        "intercept": 3.134654818933592,
+        "depth_to_magnetic_source_m": 38.31159749388783,
+        "depth_stderr_m": 2.019722787219814,
+        "fit_rmse_lnP": 0.06327018065708688,
+        "r_squared": 0.9548847977438697,
+        "rejected_reason": null
+      },
+      {
+        "name": "very_shallow_band",
+        "ok": true,
+        "k_min": 0.0309333591635173,
+        "k_max": 0.039672379913748654,
+        "k_convention": "angular_rad_per_m",
+        "formula": "ln P(k)=A-2zk \u21d2 z=-slope/2",
+        "n_points": 12,
+        "slope_lnP_per_rad_per_m": -141.18149646358097,
+        "slope_stderr": 43.05024679124087,
+        "intercept": 3.605393481195487,
+        "depth_to_magnetic_source_m": 70.59074823179049,
+        "depth_stderr_m": 21.525123395620437,
+        "fit_rmse_lnP": 0.3259457079219859,
+        "r_squared": 0.5181848563762208,
+        "rejected_reason": null
+      }
+    ],
+    "statistics": {
+      "n_bands_configured": 3,
+      "n_bands_accepted": 3,
+      "n_bands_rejected": 0,
+      "depth_m_min": 38.31159749388783,
+      "depth_m_max": 221.22494001715614,
+      "depth_m_mean": 110.04242858094483,
+      "depth_m_median": 70.59074823179049
+    },
+    "limitations": [
+      "Assumes ensemble of randomly distributed sources; single-source geology may bias z.",
+      "Band selection is operator-configurable and changes estimated depth.",
+      "Does not equal depth to crystalline basement without independent geology.",
+      "Windowing / gridding artefacts can distort the spectrum at high k."
+    ],
+    "scientific_validation_status": "NOT_VALIDATED",
+    "software": "ssri_model.geological.magnetic_depth_estimation",
+    "software_version": "1.0.0"
+  },
+  "euler_si_comparison": {
+    "operation": "euler_structural_index_comparison",
+    "comparison_mode": "side_by_side_not_combined",
+    "note": "Different SI values are mutually exclusive source models. Do not average depths across SI. Prefer the SI supported by geology.",
+    "runs": [
+      {
+        "structural_index": 0.0,
+        "ok": false,
+        "n_accepted": 0,
+        "n_rejected": 18769,
+        "statistics": {
+          "depth_m_min": null,
+          "depth_m_max": null,
+          "depth_m_mean": null,
+          "depth_m_median": null,
+          "depth_m_p10": null,
+          "depth_m_p90": null,
+          "depth_m_std": null
+        },
+        "si_interpretation": "contact / step (approximate)"
+      },
+      {
+        "structural_index": 0.5,
+        "ok": true,
+        "n_accepted": 5380,
+        "n_rejected": 13389,
+        "statistics": {
+          "depth_m_min": 0.024255993703036438,
+          "depth_m_max": 2146.7628051373686,
+          "depth_m_mean": 111.2319528627212,
+          "depth_m_median": 60.885562948980805,
+          "depth_m_p10": 8.957293755361206,
+          "depth_m_p90": 247.4003828546267,
+          "depth_m_std": 168.47187908804733
+        },
+        "si_interpretation": "intermediate sheet-like"
+      },
+      {
+        "structural_index": 1.0,
+        "ok": true,
+        "n_accepted": 2032,
+        "n_rejected": 16737,
+        "statistics": {
+          "depth_m_min": 0.03563391696013696,
+          "depth_m_max": 2065.692316946356,
+          "depth_m_mean": 149.16069362997519,
+          "depth_m_median": 72.2756699738784,
+          "depth_m_p10": 9.23045472713193,
+          "depth_m_p90": 355.82698602024743,
+          "depth_m_std": 226.90365595054303
+        },
+        "si_interpretation": "thin dyke / sill"
+      },
+      {
+        "structural_index": 2.0,
+        "ok": true,
+        "n_accepted": 911,
+        "n_rejected": 17858,
+        "statistics": {
+          "depth_m_min": 0.13439687573435322,
+          "depth_m_max": 2070.6781456660365,
+          "depth_m_mean": 248.4615407210558,
+          "depth_m_median": 157.0011979913495,
+          "depth_m_p10": 19.30729218009833,
+          "depth_m_p90": 607.110440677352,
+          "depth_m_std": 302.21373845866395
+        },
+        "si_interpretation": "vertical pipe / cylinder"
+      }
+    ],
+    "scientific_validation_status": "NOT_VALIDATED"
+  },
+  "euler_primary_si1": {
+    "n_accepted": 2032,
+    "n_rejected": 16737,
+    "statistics": {
+      "depth_m_min": 0.03563391696013696,
+      "depth_m_max": 2065.692316946356,
+      "depth_m_mean": 149.16069362997519,
+      "depth_m_median": 72.2756699738784,
+      "depth_m_p10": 9.23045472713193,
+      "depth_m_p90": 355.82698602024743,
+      "depth_m_std": 226.90365595054303
+    }
+  },
+  "spi": {
+    "operation": "source_parameter_imaging",
+    "ok": true,
+    "method": {
+      "name": "Source Parameter Imaging (SPI)",
+      "formula": "\u03c6=atan2(\u2202T/\u2202z, THG); k=|\u2207\u03c6|; z=1/k  (Thurston & Smith 1997 contact / thin-edge solution)",
+      "source_geometry_assumption": "contact_or_thin_edge_SI0",
+      "terminology": "depth_to_magnetic_sources",
+      "not_automatically_basement": true,
+      "references_method_names": [
+        "Thurston and Smith (1997) \u2014 Automatic conversion of magnetic data to depth, dip and susceptibility contrast using the SPI method"
+      ]
+    },
+    "analytic_signal": {
+      "definition": "AS=sqrt((dT/dx)^2+(dT/dy)^2+(dT/dz)^2)",
+      "local_phase": "atan2(dT/dz, THG)",
+      "local_wavenumber": "|\u2207 local_phase|"
+    },
+    "parameters": {
+      "min_local_k_rad_per_m": 1e-06,
+      "min_analytic_signal": 1e-06,
+      "max_depth_m": 8000.0
+    },
+    "n_accepted": 304809,
+    "n_rejected": 258,
+    "statistics": {
+      "depth_m_min": 35.025596618652344,
+      "depth_m_max": 7969.48828125,
+      "depth_m_mean": 373.2912902832031,
+      "depth_m_median": 246.76622009277344,
+      "depth_m_p10": 112.90835571289062,
+      "depth_m_p90": 711.88818359375
+    },
+    "limitations": [
+      "Contact/thin-edge assumption only; invalid for thick bodies, pipes, spheres.",
+      "Noise amplifies local wavenumber and underestimates depth.",
+      "Cells with weak analytic signal are rejected.",
+      "Not crystalline basement without independent geological control."
+    ],
+    "scientific_validation_status": "NOT_VALIDATED",
+    "software": "ssri_model.geological.magnetic_depth_estimation",
+    "software_version": "1.0.0",
+    "grid_meta": {
+      "xmin": 500000.04193541675,
+      "ymax": 829048.4596274276,
+      "dx_m": 100.0,
+      "dy_m": 100.0
+    },
+    "nodata": -9999.0
+  },
+  "comparison": {
+    "comparison_mode": "side_by_side_not_combined",
+    "note": "Depth estimators use different assumptions. Do not average spectral, Euler and SPI depths into a single basement surface.",
+    "rows": [
+      {
+        "operation": "spectral_depth",
+        "ok": true,
+        "n_accepted": 3,
+        "n_rejected": 0,
+        "depth_m_mean": 110.04242858094483,
+        "depth_m_median": 70.59074823179049,
+        "depth_m_min": 38.31159749388783,
+        "depth_m_max": 221.22494001715614,
+        "method": "Spector\u2013Grant spectral depth"
+      },
+      {
+        "operation": "euler_deconvolution",
+        "ok": true,
+        "n_accepted": 2032,
+        "n_rejected": 16737,
+        "depth_m_mean": 149.16069362997519,
+        "depth_m_median": 72.2756699738784,
+        "depth_m_min": 0.03563391696013696,
+        "depth_m_max": 2065.692316946356,
+        "method": "3D Euler deconvolution"
+      },
+      {
+        "operation": "source_parameter_imaging",
+        "ok": true,
+        "n_accepted": 304809,
+        "n_rejected": 258,
+        "depth_m_mean": 373.2912902832031,
+        "depth_m_median": 246.76622009277344,
+        "depth_m_min": 35.025596618652344,
+        "depth_m_max": 7969.48828125,
+        "method": "Source Parameter Imaging (SPI)"
+      }
+    ],
+    "scientific_validation_status": "NOT_VALIDATED"
+  },
+  "report_html": "docs\\verification\\abeokuta_sheet260_research\\abeokuta_sheet260_research_report.html",
+  "service_depth_report_ok": true,
+  "scientific_validation_status": "NOT_VALIDATED",
+  "terminology": "depth_to_magnetic_sources",
+  "not_crystalline_basement": true,
+  "overburden_from_tmi": false
+}

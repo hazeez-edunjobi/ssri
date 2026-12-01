@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { Download } from "lucide-react";
 import { PlatformShell } from "@/components/platform/PlatformShell";
 import { GeologicalExplorationWorkspace } from "@/components/geological/GeologicalExplorationWorkspace";
+import { GeophysicalResearchAnalysis } from "@/components/geological/GeophysicalResearchAnalysis";
 import { GeologicalPipelineStepper } from "@/components/geological/GeologicalPipelineStepper";
 import { GeologicalProcessingTimeline } from "@/components/geological/GeologicalProcessingTimeline";
 import { GeologicalProductCards } from "@/components/geological/GeologicalProductCards";
@@ -34,6 +35,7 @@ import {
 } from "@/lib/geologicalApi";
 import {
   directionBins,
+  measurementTypeBlurb,
   parseLineamentGeoJson,
   presentGeologicalProductCards,
   presentGlanceStats,
@@ -42,6 +44,11 @@ import {
   statusBadges,
   type LineamentFeature,
 } from "@/lib/geologicalPresentation";
+import {
+  buildGeophysicalResearchReportHtml,
+  downloadGeophysicalReportHtml,
+  openGeophysicalReportPrintDraft,
+} from "@/lib/geophysicalReport";
 
 export default function GeologicalDetailPage() {
   const params = useParams();
@@ -75,9 +82,9 @@ export default function GeologicalDetailPage() {
   const [processing, setProcessing] = useState<Record<string, unknown> | null>(null);
   const [tmiPreview, setTmiPreview] = useState<TmiPreview | null>(null);
   const [magnetic, setMagnetic] = useState<MagneticProducts | null>(null);
-  const [magneticOp, setMagneticOp] = useState("rte");
-  const [inclination, setInclination] = useState("11.04");
-  const [declination, setDeclination] = useState("3.52");
+  const [magneticOp, setMagneticOp] = useState("analytic_signal");
+  const [inclination, setInclination] = useState("");
+  const [declination, setDeclination] = useState("");
   const [gaussWave, setGaussWave] = useState("2000");
   const [gaussStd, setGaussStd] = useState("0.5");
   const [gaussMode, setGaussMode] = useState("low_pass");
@@ -163,6 +170,19 @@ export default function GeologicalDetailPage() {
         try {
           const mag = await listGeologicalMagnetic(geoId);
           setMagnetic(mag);
+          const pub = mag.publication_magnetic_params || {};
+          if (typeof pub.inclination_deg === "number") {
+            setInclination(String(pub.inclination_deg));
+          }
+          if (typeof pub.declination_deg === "number") {
+            setDeclination(String(pub.declination_deg));
+          }
+          if (typeof pub.gaussian_central_wavelength_m === "number") {
+            setGaussWave(String(pub.gaussian_central_wavelength_m));
+          }
+          if (typeof pub.gaussian_std === "number") {
+            setGaussStd(String(pub.gaussian_std));
+          }
           const previewBody = await previewGeologicalTmi(geoId);
           setTmiPreview(previewBody.preview);
         } catch {
@@ -532,7 +552,7 @@ export default function GeologicalDetailPage() {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
             <Link href="/geological" className="text-xs text-moss hover:underline">
-              ← Geological catalogue
+              ← Geophysical Datasets
             </Link>
             <h1 className="mt-2 font-display text-2xl text-bark">
               {dataset?.display_name || geoId}
@@ -575,6 +595,59 @@ export default function GeologicalDetailPage() {
               <Download className="h-3.5 w-3.5" />
               Export lineaments (GeoJSON)
             </button>
+            <button
+              type="button"
+              disabled={busy || lineamentFeatures.length === 0}
+              onClick={() => void onDownloadDerived("candidate_lineaments.csv")}
+              className="inline-flex items-center gap-2 rounded-xl border border-meadow bg-chalk px-4 py-2 text-sm text-bark disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export lineaments (CSV)
+            </button>
+            <button
+              type="button"
+              disabled={!dataset}
+              onClick={() => {
+                if (!dataset) return;
+                const html = buildGeophysicalResearchReportHtml({
+                  dataset,
+                  inspect,
+                  validation,
+                  magnetic,
+                  lineamentCount: lineamentFeatures.length || null,
+                  depthAnalysis: magnetic?.depth_to_magnetic_sources || null,
+                });
+                downloadGeophysicalReportHtml(html, `${geoId}-geophysical-report`);
+                setNotice(
+                  "Research HTML report downloaded. Use Print PDF draft for a browser PDF layout. Map figures: Export PNG/JPEG on Map Explorer; GeoTIFF via product downloads.",
+                );
+              }}
+              className="rounded-xl border border-meadow bg-chalk px-4 py-2 text-sm text-bark disabled:opacity-50"
+            >
+              Research report (HTML)
+            </button>
+            <button
+              type="button"
+              disabled={!dataset}
+              onClick={() => {
+                if (!dataset) return;
+                const html = buildGeophysicalResearchReportHtml({
+                  dataset,
+                  inspect,
+                  validation,
+                  magnetic,
+                  lineamentCount: lineamentFeatures.length || null,
+                  depthAnalysis: magnetic?.depth_to_magnetic_sources || null,
+                });
+                openGeophysicalReportPrintDraft(html);
+                setNotice(
+                  "Opened print draft. Choose Save as PDF in the print dialog. This is a layout draft — not a peer-reviewed publication.",
+                );
+              }}
+              className="rounded-xl border border-meadow bg-chalk px-4 py-2 text-sm text-bark disabled:opacity-50"
+            >
+              Print PDF draft
+            </button>
           </div>
         </div>
 
@@ -612,7 +685,28 @@ export default function GeologicalDetailPage() {
             null
           }
           valueRangeLabel={valueRangeLabel}
+          datasetTitle={dataset?.display_name || geoId}
         />
+
+        {dataset ? (
+          <GeophysicalResearchAnalysis
+            geoId={geoId}
+            dataset={dataset}
+            magnetic={magnetic}
+            lineamentFeatures={lineamentFeatures}
+            busy={busy}
+            onBusy={setBusy}
+            onNotice={setNotice}
+            onError={setError}
+            onRefresh={async () => {
+              await refreshMagnetic();
+              reload();
+            }}
+            inclinationDeg={inclination}
+            declinationDeg={declination}
+            gridResolution={gridResolution}
+          />
+        ) : null}
 
         <GeologicalProductCards
           geoId={geoId}
@@ -646,7 +740,7 @@ export default function GeologicalDetailPage() {
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
               <h3 className="font-medium">What this dataset can and cannot do</h3>
               <p className="mt-2 text-xs leading-relaxed">
-                Geological catalogue products support context, reporting, and map
+                Geophysical catalogue products support context, reporting, and map
                 overlays. Client TMI does not replace the live EMAG2 magnetics channel,
                 does not train Stage 2.5 models (can_train remains false), and remains
                 NOT_VALIDATED for scientific or engineering decisions.
@@ -694,13 +788,27 @@ export default function GeologicalDetailPage() {
             )}
 
             <form onSubmit={onDeclare} className="grid gap-3 md:grid-cols-2">
-              <label className="text-xs">
+              <label className="text-xs md:col-span-2">
                 Measurement type
-                <input
+                <select
                   className="mt-1 w-full rounded-lg border border-meadow bg-mist px-3 py-2"
                   value={measurementType}
                   onChange={(e) => setMeasurementType(e.target.value)}
-                />
+                >
+                  <option value="">Select measurement…</option>
+                  <option value="total_magnetic_intensity">
+                    Total Magnetic Intensity (TMI)
+                  </option>
+                  <option value="gravity_anomaly">Gravity anomaly</option>
+                  <option value="overburden_thickness">Overburden thickness</option>
+                  <option value="depth_to_bedrock">Depth to basement / bedrock</option>
+                  <option value="lineament_vectors">Candidate lineament vectors</option>
+                </select>
+                <span className="mt-1 block text-[11px] text-stone">
+                  {measurementType
+                    ? measurementTypeBlurb(measurementType)
+                    : "Choose the scientific product type. Depth and overburden are not interchangeable."}
+                </span>
               </label>
               <label className="text-xs">
                 Source CRS
@@ -883,19 +991,21 @@ export default function GeologicalDetailPage() {
                 </label>
                 <div className="grid gap-2 md:grid-cols-2">
                   <label className="text-xs">
-                    Inclination (°)
+                    Inclination (°) — required for RTE; declare for this survey
                     <input
                       className="mt-1 w-full rounded-lg border border-meadow bg-mist px-3 py-2"
                       value={inclination}
                       onChange={(e) => setInclination(e.target.value)}
+                      placeholder="survey-specific"
                     />
                   </label>
                   <label className="text-xs">
-                    Declination (°)
+                    Declination (°) — required for RTE; declare for this survey
                     <input
                       className="mt-1 w-full rounded-lg border border-meadow bg-mist px-3 py-2"
                       value={declination}
                       onChange={(e) => setDeclination(e.target.value)}
+                      placeholder="survey-specific"
                     />
                   </label>
                   <label className="text-xs">
