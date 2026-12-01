@@ -58,12 +58,18 @@ class AuthConfig:
         environment = os.getenv("SSRI_API_ENVIRONMENT", os.getenv(f"{prefix}ENVIRONMENT", "development"))
         is_production = environment == "production"
         default_dev_mode = "false" if is_production else "true"
+        development_auth_mode = (
+            os.getenv(f"{prefix}DEVELOPMENT_MODE", default_dev_mode).lower()
+            not in {"0", "false", "no"}
+        )
+        # Production never permits development auth, even if a leftover .env flag is set.
+        if is_production:
+            development_auth_mode = False
         return cls(
             enabled=os.getenv(f"{prefix}ENABLED", "false").lower() in {"1", "true", "yes"},
             environment=environment,
             key_store_path=os.getenv(f"{prefix}KEY_STORE", "auth/keys.json"),
-            development_auth_mode=os.getenv(f"{prefix}DEVELOPMENT_MODE", default_dev_mode).lower()
-            not in {"0", "false", "no"},
+            development_auth_mode=development_auth_mode,
             require_auth_in_production=os.getenv(f"{prefix}REQUIRE_IN_PRODUCTION", "true").lower()
             not in {"0", "false", "no"},
         )

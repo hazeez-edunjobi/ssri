@@ -43,7 +43,10 @@ def test_build_geological_storage_refuses_incomplete_r2(
     monkeypatch.setenv("SSRI_GEOLOGICAL_STORAGE_BACKEND", "r2")
     with pytest.raises(InvalidServiceConfigError) as exc:
         build_geological_storage(tmp_path)
-    assert "not supported yet" in str(exc.value)
+    message = str(exc.value)
+    assert "SSRI_GEOLOGICAL_STORAGE_BACKEND" in message
+    assert "not supported" in message
+    assert "SSRI_OBJECT_STORAGE_BACKEND" in message
     monkeypatch.setenv("SSRI_GEOLOGICAL_STORAGE_BACKEND", "filesystem")
     storage = build_geological_storage(tmp_path)
     assert isinstance(storage, GeologicalStorage)

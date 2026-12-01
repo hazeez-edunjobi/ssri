@@ -174,12 +174,14 @@ class APIConfig:
             }
         )
         auth_config = AuthConfig.from_env()
-        auth_config = AuthConfig.from_dict(
-            {
-                **auth_config.to_dict(),
-                "environment": service_config.environment.value,
-            }
-        )
+        auth_payload = {
+            **auth_config.to_dict(),
+            "environment": service_config.environment.value,
+        }
+        # Keep production auth posture when service environment is forced to production.
+        if service_config.environment.value == "production":
+            auth_payload["development_auth_mode"] = False
+        auth_config = AuthConfig.from_dict(auth_payload)
         infrastructure_config = InfrastructureConfig.from_env(prefix="SSRI_")
         is_production = service_config.environment.value == "production"
         rate_limit_default = "true" if is_production else "false"

@@ -255,6 +255,7 @@ async def upload_version(
 ) -> Any:
     from pathlib import Path
 
+    from ssri_model.manual_training.exceptions import ManualTrainingError
     from ssri_model.manual_training.upload_io import cleanup_temp, spool_upload_to_temp
 
     tmp_path = None
@@ -274,6 +275,22 @@ async def upload_version(
         )
     except PlatformError as exc:
         return _error(exc)
+    except ManualTrainingError as exc:
+        status = (
+            413
+            if exc.code
+            in {
+                "UPLOAD_TOO_LARGE",
+                "ZIP_TOO_LARGE_EXPANDED",
+                "ZIP_BOMB",
+                "ZIP_TOO_MANY_FILES",
+            }
+            else 400
+        )
+        return JSONResponse(
+            status_code=status,
+            content={"error": {"code": exc.code, "message": exc.message}},
+        )
     finally:
         cleanup_temp(tmp_path)
     return {"version": version.to_dict()}

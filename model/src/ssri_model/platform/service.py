@@ -84,12 +84,25 @@ def register_dataset_zip(
             # Peek names only — do not load a Stage 2.5 archive into RAM.
             import zipfile
 
-            with zipfile.ZipFile(path) as archive:
-                names = [
-                    item.replace("\\", "/")
-                    for item in archive.namelist()
-                    if not item.endswith("/")
-                ]
+            if not zipfile.is_zipfile(path):
+                raise PlatformError(
+                    "The uploaded file is not a valid zip archive.",
+                    code="INVALID_ZIP",
+                    status=400,
+                )
+            try:
+                with zipfile.ZipFile(path) as archive:
+                    names = [
+                        item.replace("\\", "/")
+                        for item in archive.namelist()
+                        if not item.endswith("/")
+                    ]
+            except zipfile.BadZipFile as exc:
+                raise PlatformError(
+                    "The uploaded file is not a valid zip archive.",
+                    code="INVALID_ZIP",
+                    status=400,
+                ) from exc
             lowered_names = [name.lower() for name in names]
             if not any(name.endswith("manifest.json") for name in lowered_names):
                 is_csv_bundle = any(name.endswith(".csv") for name in lowered_names)

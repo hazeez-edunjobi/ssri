@@ -53,6 +53,8 @@ def test_production_env_defaults_distrust_client_status(
     monkeypatch.setenv("SSRI_API_ENVIRONMENT", "production")
     monkeypatch.setenv("SSRI_AUTH_ENABLED", "true")
     monkeypatch.setenv("SSRI_AUTH_KEY_STORE", "auth/keys.json")
+    # Isolate from ambient .env leftovers that would otherwise keep development auth on.
+    monkeypatch.setenv("SSRI_AUTH_DEVELOPMENT_MODE", "false")
     monkeypatch.delenv("SSRI_TRUST_CLIENT_SCIENTIFIC_STATUS", raising=False)
     monkeypatch.delenv("SSRI_RATE_LIMIT_ENABLED", raising=False)
     from ssri_model.api.config import APIConfig
