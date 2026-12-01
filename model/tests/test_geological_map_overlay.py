@@ -7,10 +7,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-rasterio = pytest.importorskip("rasterio")
-from rasterio.transform import from_origin
+# Optional dependency: skip the module when rasterio is unavailable.
+pytest.importorskip("rasterio")
 
-from ssri_model.geological.map_overlay import (
+import rasterio  # noqa: E402
+from rasterio.transform import from_origin  # noqa: E402
+
+from ssri_model.geological.map_overlay import (  # noqa: E402
     build_map_overlay,
     map_png_name_for_operation,
 )

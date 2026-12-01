@@ -649,7 +649,7 @@ def assess_endpoint(
         result_profiles = [profile.to_dict() for profile in result.hazard_profiles]
     if not intervals_available and unavailable_reason:
         notes_uncertainty = [
-            f"uncertainty_intervals_available=false",
+            "uncertainty_intervals_available=false",
             f"uncertainty_unavailable_reason={unavailable_reason}",
         ]
     else:
