@@ -645,7 +645,10 @@ def assess_endpoint(
         )
         result_profiles = shell_profiles
     else:
-        explanation = build_template_explanation(result.hazard_profiles)
+        explanation = build_template_explanation(
+            result.hazard_profiles,
+            intervals_available=intervals_available,
+        )
         result_profiles = [profile.to_dict() for profile in result.hazard_profiles]
     if not intervals_available and unavailable_reason:
         notes_uncertainty = [

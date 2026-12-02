@@ -34,14 +34,14 @@ describe("assessment history presentation", () => {
     assert.equal(dashboardHrefForHistory({ assessment_id: "a" }), null);
   });
 
-  it("includes confidence tier only when present", () => {
+  it("omits confidence tier so Low/Moderate/High are not shown as hazard classes", () => {
     assert.equal(
       formatHazardLine({
         hazard_type: "subsidence",
         point_estimate: 0.5,
         confidence_tier: "Low",
       }),
-      "subsidence: 50.0% · Low",
+      "subsidence: 50.0%",
     );
     assert.equal(
       formatHazardLine({ hazard_type: "landslide", point_estimate: 0.25 }),

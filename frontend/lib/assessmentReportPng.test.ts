@@ -137,6 +137,12 @@ test("PNG report blocks include scores, geology, provenance and omit unavailable
   assert.doesNotMatch(text, /80% CI/);
   assert.doesNotMatch(text, /E2E \/ demo fixture checkpoint flag/);
   assert.doesNotMatch(text, /Fixture \/ synthetic checkpoint: no/);
+  assert.doesNotMatch(text, /\bContributing features\b/i);
+  assert.doesNotMatch(text, /\(low\)|\(moderate\)|\(high\)/i);
+  assert.doesNotMatch(text, /\bLow\b|\bModerate\b|\bHigh\b/);
+  assert.doesNotMatch(text, /attribution and uncertainty outputs/i);
+  assert.match(text, /gradient magnitude|Input-channel gradient salience/i);
+  assert.match(text, /relative susceptibility|ranking/i);
   assert.ok(blocks.some((b) => b.kind === "scoreRow"));
 });
 

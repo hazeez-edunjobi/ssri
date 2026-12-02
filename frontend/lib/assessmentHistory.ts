@@ -41,11 +41,8 @@ export function dashboardHrefForHistory(item: AssessmentHistoryItem): string | n
 export function formatHazardLine(hazard: AssessmentHistoryHazard): string {
   const name = hazard.hazard_type || "hazard";
   const score = formatHistoryScore(hazard.point_estimate ?? null);
-  const tier =
-    typeof hazard.confidence_tier === "string" && hazard.confidence_tier.trim()
-      ? ` · ${hazard.confidence_tier}`
-      : "";
-  return `${name}: ${score}${tier}`;
+  // Do not append confidence_tier — Low/Moderate/High is not a validated hazard class.
+  return `${name}: ${score}`;
 }
 
 export function historyEmptyMessage(total: number | undefined): string {

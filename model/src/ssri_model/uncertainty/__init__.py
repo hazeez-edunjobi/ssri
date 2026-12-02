@@ -417,17 +417,57 @@ def assess_from_mc_samples(
     )
 
 
-def build_template_explanation(profiles: Sequence[HazardUncertainty]) -> str:
-    """Traceable template explanation from drivers/tiers (not geological advice)."""
+def build_template_explanation(
+    profiles: Sequence[HazardUncertainty],
+    *,
+    intervals_available: bool | None = None,
+) -> str:
+    """Honest template explanation — not geological advice or calibrated risk classes.
+
+    Does not present confidence_tier as a low/moderate/high hazard category.
+    Does not claim uncertainty outputs when MC intervals are unavailable.
+    Gradient channel lists are heuristic salience, not validated causal drivers.
+    """
     parts: list[str] = []
     for profile in profiles:
-        drivers = ", ".join(profile.primary_drivers) if profile.primary_drivers else "model channels"
         parts.append(
-            f"{profile.hazard_type}: median susceptibility {profile.point_estimate:.3f} "
-            f"({profile.confidence_tier.value.lower()}); primary contributing features: {drivers}."
+            f"{profile.hazard_type}: relative susceptibility score "
+            f"{profile.point_estimate:.3f} (domain ranking, not a calibrated probability)."
+        )
+        if profile.primary_drivers:
+            drivers = ", ".join(profile.primary_drivers)
+            parts.append(
+                f"{profile.hazard_type} channels ranked by input-gradient magnitude "
+                f"(heuristic software metric, not validated feature importance): {drivers}."
+            )
+    any_unavailable = any(
+        profile.uncertainty_intervals_available is False for profile in profiles
+    )
+    if intervals_available is False or any_unavailable:
+        reason = next(
+            (
+                profile.uncertainty_unavailable_reason
+                for profile in profiles
+                if profile.uncertainty_unavailable_reason
+            ),
+            None,
+        )
+        parts.append(
+            "Monte Carlo credible intervals are unavailable for this checkpoint"
+            + (f" ({reason})" if reason else "")
+            + "."
+        )
+    elif intervals_available is True or (
+        intervals_available is None and profiles and all(
+            p.uncertainty_intervals_available for p in profiles
+        )
+    ):
+        parts.append(
+            "Where shown, credible intervals are empirical MC software metrics only."
         )
     parts.append(
-        "This explanation is derived from model attribution and uncertainty outputs; "
-        "it is not a field geological validation."
+        "Scores are relative susceptibility rankings inside the model domain — "
+        "not calibrated hazard probabilities or validated low/moderate/high risk "
+        "categories. Status remains NOT_VALIDATED. Not a field geological validation."
     )
     return " ".join(parts)

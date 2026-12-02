@@ -5,6 +5,13 @@
 
 import type { AssessResponse, ShellSettings } from "./api";
 import {
+  formatGradientChannelSalience,
+  formatRelativeSusceptibilityScore,
+  formatUncertaintyAvailability,
+  isUnsupportedRiskClassLabel,
+  presentAssessmentExplanation,
+} from "./assessmentPresentation.ts";
+import {
   buildConditioningGroups,
   geologicalContextLines,
 } from "./conditioning.ts";
@@ -166,31 +173,43 @@ export function buildAssessmentReportBlocks(
   blocks.push({ kind: "spacer", px: 10 });
 
   blocks.push({ kind: "section", text: "2. Susceptibility scores" });
+  blocks.push({
+    kind: "muted",
+    text: "Values are relative susceptibility rankings on a 0–100 display scale. They are not calibrated probabilities or validated low/moderate/high hazard categories.",
+  });
   const hazards = (result.hazard_profiles ?? []).map((profile) => {
     const allowed = isScoreAllowed(profile);
     const score = scoreOf(profile);
+    const formatted = formatRelativeSusceptibilityScore(score);
     const scoreText =
-      allowed && score != null
-        ? `${(score * 100).toFixed(1)}%`
-        : "withheld";
-    const drivers =
-      profile.primary_drivers && profile.primary_drivers.length
-        ? profile.primary_drivers.join(", ")
-        : "not reported";
+      allowed && formatted != null ? `${formatted} ranking` : "withheld";
+    // Never surface confidence_tier as a risk class on the report.
+    if (isUnsupportedRiskClassLabel(profile.confidence_tier)) {
+      /* intentionally omitted from client report */
+    }
+    const salience = formatGradientChannelSalience(profile);
     return {
       name: profile.hazard_type,
       scoreText,
-      drivers,
+      drivers: salience ? salience.channels : "not reported",
     };
   });
   blocks.push({ kind: "scoreRow", hazards });
   blocks.push({ kind: "spacer", px: 6 });
-  blocks.push({ kind: "section", text: "3. Contributing features" });
+  blocks.push({ kind: "section", text: "3. Input-channel gradient salience" });
+  blocks.push({
+    kind: "muted",
+    text: "Channels ranked by input-gradient magnitude are a heuristic software metric. They are not validated feature importance, causal drivers, or per-hazard proof of contribution.",
+  });
   for (const h of hazards) {
     blocks.push({
       kind: "body",
       text: `${h.name}: ${h.drivers}`,
     });
+  }
+  const uncertaintyLine = formatUncertaintyAvailability(result.hazard_profiles ?? []);
+  if (uncertaintyLine) {
+    blocks.push({ kind: "muted", text: uncertaintyLine });
   }
   blocks.push({ kind: "spacer", px: 8 });
 
@@ -280,13 +299,14 @@ export function buildAssessmentReportBlocks(
       blocks.push({ kind: "body", text: `• ${lim}` });
     }
   }
+  const explanation = presentAssessmentExplanation(result.explanation);
   // Avoid repeating the header NOT_VALIDATED disclosure in free-text explanation.
   if (
-    result.explanation &&
-    !/not_validated/i.test(result.explanation) &&
-    !/relative susceptibility rankings only/i.test(result.explanation)
+    explanation &&
+    !/not_validated/i.test(explanation) &&
+    !/relative susceptibility rankings only/i.test(explanation)
   ) {
-    blocks.push({ kind: "muted", text: result.explanation });
+    blocks.push({ kind: "muted", text: explanation });
   }
 
   return blocks;

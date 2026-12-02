@@ -10,11 +10,13 @@ from ssri_model.ml.constants import CHANNEL_COUNT, SUPPORTED_LABELS
 from ssri_model.uncertainty import (
     ConfidenceTier,
     DomainCentroid,
+    HazardUncertainty,
     REASON_NO_DROPOUT_MODULES,
     REASON_ZERO_VARIANCE,
     UncertaintyConfig,
     assess_from_mc_samples,
     assign_confidence_tier,
+    build_template_explanation,
     cosine_similarity,
     count_active_dropout_modules,
     embedding_from_features,
@@ -196,6 +198,58 @@ def test_uncalibrated_domain_similarity_nulls_score() -> None:
     for profile in result.hazard_profiles:
         assert profile.domain_similarity_score is None
         assert profile.confidence_tier == ConfidenceTier.LOW
+
+
+def test_template_explanation_omits_risk_classes_and_false_uncertainty() -> None:
+    """Regression for assess-b4906314c56870a6-style synthetic checkpoint honesty."""
+    profiles = (
+        HazardUncertainty(
+            hazard_type="subsidence",
+            point_estimate=0.588,
+            credible_interval_80=None,
+            credible_interval_95=None,
+            domain_similarity_score=None,
+            confidence_tier=ConfidenceTier.LOW,
+            primary_drivers=(
+                "relative_relief",
+                "ndvi",
+                "gravity",
+                "magnetics",
+                "iron_oxide_index",
+            ),
+            uncertainty_intervals_available=False,
+            uncertainty_unavailable_reason=REASON_NO_DROPOUT_MODULES,
+        ),
+        HazardUncertainty(
+            hazard_type="landslide",
+            point_estimate=0.524,
+            credible_interval_80=None,
+            credible_interval_95=None,
+            domain_similarity_score=None,
+            confidence_tier=ConfidenceTier.LOW,
+            primary_drivers=(
+                "relative_relief",
+                "ndvi",
+                "gravity",
+                "magnetics",
+                "iron_oxide_index",
+            ),
+            uncertainty_intervals_available=False,
+            uncertainty_unavailable_reason=REASON_NO_DROPOUT_MODULES,
+        ),
+    )
+    text = build_template_explanation(profiles, intervals_available=False)
+    assert "0.588" in text
+    assert "0.524" in text
+    assert "relative susceptibility" in text.lower()
+    assert "NOT_VALIDATED" in text
+    assert "gradient magnitude" in text.lower()
+    assert "unavailable" in text.lower()
+    assert "attribution and uncertainty outputs" not in text.lower()
+    assert "primary contributing features" not in text.lower()
+    assert "(low)" not in text.lower()
+    assert "(moderate)" not in text.lower()
+    assert "(high)" not in text.lower()
 
 
 def test_gradient_attribution_returns_ranked_channels() -> None:

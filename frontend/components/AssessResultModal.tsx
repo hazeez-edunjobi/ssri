@@ -16,6 +16,12 @@ import {
 import { ASSESSMENT_PREVIEW_LABEL } from "@/lib/activeModelStatus";
 import { PresentationDemoProgress } from "@/components/PresentationDemoProgress";
 import { downloadAssessmentReportPng } from "@/lib/assessmentReportPng";
+import {
+  formatGradientChannelSalience,
+  formatRelativeSusceptibilityScore,
+  formatUncertaintyAvailability,
+  presentAssessmentExplanation,
+} from "@/lib/assessmentPresentation";
 import { presentHazardIntervals } from "@/lib/uncertaintyIntervals";
 import { AssessmentExecutionLoader } from "@/components/AssessmentExecutionLoader";
 import { Loader } from "@/components/ui/loader";
@@ -339,7 +345,9 @@ export function AssessResultModal({
                       {profile.hazard_type}
                     </span>
                     <span className="font-mono text-xs" data-testid="assess-hazard-score">
-                      {showScore ? `${(score * 100).toFixed(1)}%` : "score withheld"}
+                      {showScore
+                        ? `${formatRelativeSusceptibilityScore(score)} (relative ranking)`
+                        : "score withheld"}
                     </span>
                   </div>
                   {showScore && score != null && (
@@ -380,14 +388,29 @@ export function AssessResultModal({
                       </p>
                     );
                   })()}
-                  {profile.primary_drivers && profile.primary_drivers.length > 0 && (
-                    <p className="mt-1 text-[11px] text-stone" data-testid="assess-hazard-drivers">
-                      Contributing features: {profile.primary_drivers.join(", ")}
-                    </p>
-                  )}
+                  {(() => {
+                    const salience = formatGradientChannelSalience(profile);
+                    if (!salience) return null;
+                    return (
+                      <div className="mt-1 text-[11px] text-stone" data-testid="assess-hazard-drivers">
+                        <p>
+                          {salience.label}: {salience.channels}
+                        </p>
+                        <p className="mt-0.5">{salience.note}</p>
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}
+            {formatUncertaintyAvailability(result.hazard_profiles) && (
+              <p
+                className="text-[11px] text-stone"
+                data-testid="assess-uncertainty-unavailable"
+              >
+                {formatUncertaintyAvailability(result.hazard_profiles)}
+              </p>
+            )}
 
             <div className="space-y-3" data-testid="assess-conditioning">
               <div>
@@ -470,8 +493,10 @@ export function AssessResultModal({
               )}
             </div>
 
-            {result.explanation ? (
-              <p className="text-xs text-stone">{result.explanation}</p>
+            {presentAssessmentExplanation(result.explanation) ? (
+              <p className="text-xs text-stone" data-testid="assess-explanation">
+                {presentAssessmentExplanation(result.explanation)}
+              </p>
             ) : null}
             {result.notes.length > 0 && (
               <details className="text-[11px] text-stone">
