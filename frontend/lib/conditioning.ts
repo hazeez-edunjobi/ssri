@@ -11,6 +11,10 @@ export type ConditioningLayer = {
   /** Explicit: catalogue overlays must not claim Stage 2.5 v1 inference use. */
   used_in_inference?: boolean | null;
   source?: string | null;
+  /** Catalogue dataset id when the sample came from an activated dataset. */
+  source_geo_id?: string | null;
+  /** Density neighbourhood window (metres) used for local lineament density. */
+  neighbourhood_window_m?: number | null;
 };
 
 export type GeologicalContextItem = {
@@ -49,6 +53,10 @@ export type ConditioningMetricView = {
   valueText: string;
   unit: string | null;
   reason: string | null;
+  /** Where this sample came from (catalogue dataset, feature stack, …). */
+  provenance: string | null;
+  /** Exact density neighbourhood definition when reported by the API. */
+  neighbourhood: string | null;
   /** Whether SSRI can carry this channel in schema v2 stacks. */
   supportedInProduct: boolean;
   /** Whether this sample cell has a finite measurement. */
@@ -172,10 +180,25 @@ export function buildConditioningGroups(
     } else {
       usageNote = "Not available in the feature stack used for this assessment.";
     }
+    const provenance =
+      layer.source === "geological_catalogue"
+        ? `Activated geological catalogue${layer.source_geo_id ? ` (${layer.source_geo_id})` : ""}`
+        : layer.source
+          ? String(layer.source)
+          : usedInThisAssessment
+            ? "Model input feature stack"
+            : null;
+    const neighbourhood =
+      typeof layer.neighbourhood_window_m === "number" &&
+      Number.isFinite(layer.neighbourhood_window_m)
+        ? `${layer.neighbourhood_window_m} m × ${layer.neighbourhood_window_m} m window centred on the AOI`
+        : null;
     return {
       key,
       label: meta?.label ?? key,
       status: layer.status,
+      provenance,
+      neighbourhood,
       valueText: formatValue(layer),
       unit:
         layer.status === "available"

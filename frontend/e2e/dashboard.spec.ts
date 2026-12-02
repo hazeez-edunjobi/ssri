@@ -333,10 +333,16 @@ test.describe("SSRI dashboard smoke", () => {
     await expect(page.getByTestId("assess-result-body")).toBeVisible();
     await expect(page.getByText("assess-test-modal")).toBeVisible();
     await expect(page.getByTestId("assess-limitations-disclosure")).toContainText(
-      "not independently validated",
+      "Independent scientific validation is pending",
+    );
+    await expect(page.getByTestId("assess-preliminary-label")).toContainText(
+      "Preliminary ground assessment",
     );
     await expect(page.getByTestId("assess-hazard-subsidence")).toContainText(
-      "42.0%",
+      "42.0",
+    );
+    await expect(page.getByTestId("assess-hazard-subsidence")).not.toContainText(
+      "%",
     );
     await page.getByTestId("assess-result-close").click();
     await expect(page.getByTestId("assess-result-modal")).toHaveCount(0);

@@ -5,7 +5,6 @@ import { Download, X } from "lucide-react";
 import {
   downloadAssessmentSpatialOutput,
   type AssessResponse,
-  type HazardProfile,
   type ShellSettings,
 } from "@/lib/api";
 import {
@@ -16,13 +15,7 @@ import {
 import { ASSESSMENT_PREVIEW_LABEL } from "@/lib/activeModelStatus";
 import { PresentationDemoProgress } from "@/components/PresentationDemoProgress";
 import { downloadAssessmentReportPng } from "@/lib/assessmentReportPng";
-import {
-  formatGradientChannelSalience,
-  formatRelativeSusceptibilityScore,
-  formatUncertaintyAvailability,
-  presentAssessmentExplanation,
-} from "@/lib/assessmentPresentation";
-import { presentHazardIntervals } from "@/lib/uncertaintyIntervals";
+import { buildAssessResultView } from "@/lib/assessResultPresentation";
 import { AssessmentExecutionLoader } from "@/components/AssessmentExecutionLoader";
 import { Loader } from "@/components/ui/loader";
 import type { AssessmentClientPhase } from "@/lib/assessmentExecution";
@@ -36,33 +29,6 @@ const HAZARD_PALETTE = ["#2D6A4F", "#9C6644", "#40916C", "#3EA6FF", "#6B7A71"];
 
 function colorFor(index: number): string {
   return HAZARD_PALETTE[index % HAZARD_PALETTE.length];
-}
-
-function gateTone(gate: string | null | undefined): string {
-  if (gate === "evaluated") return "text-leaf";
-  if (!gate) return "text-stone";
-  if (gate === "outside_training_region") return "text-amber-800";
-  return "text-stone";
-}
-
-function scoreOf(profile: HazardProfile): number | null {
-  if (typeof profile.score === "number" && Number.isFinite(profile.score)) {
-    return profile.score;
-  }
-  if (
-    typeof profile.susceptibility_score === "number" &&
-    Number.isFinite(profile.susceptibility_score)
-  ) {
-    return profile.susceptibility_score;
-  }
-  return null;
-}
-
-function scoreAllowed(profile: HazardProfile): boolean {
-  const gate = profile.gate_status;
-  if (gate == null) return true; // classic (flag OFF) response
-  if (gate === "evaluated") return true;
-  return Boolean(profile.preview_unevaluated_scores);
 }
 
 function conditioningStatusClass(status: string): string {
@@ -152,6 +118,8 @@ export function AssessResultModal({
 
   if (!open) return null;
 
+  const resultView = result ? buildAssessResultView(result) : null;
+
   const downloadReport = () => {
     if (!result || pngBusy) return;
     setPngBusy(true);
@@ -226,9 +194,9 @@ export function AssessResultModal({
               {!loading && result && (
                 <span
                   className="inline-block font-mono text-[10px] uppercase tracking-widest text-stone"
-                  data-testid="assess-not-validated"
+                  data-testid="assess-preliminary-label"
                 >
-                  Research preview · not scientifically validated
+                  Preliminary ground assessment
                 </span>
               )}
             </div>
@@ -291,131 +259,97 @@ export function AssessResultModal({
           />
         )}
 
-        {!loading && result && (
+        {!loading && result && resultView && (
           <div className="mt-4 space-y-3" data-testid="assess-result-body">
-            <div
-              className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950"
-              data-testid="assess-limitations-disclosure"
-            >
-              <p className="font-medium">Methodology and limitations</p>
-              <p className="mt-1 leading-relaxed">
-                Scores are relative susceptibility rankings inside the model domain —
-                not calibrated hazard probabilities. Scientific status: not independently
-                validated
-                {/synthetic/i.test(String(result.checkpoint_dataset_name || ""))
-                  ? "; active checkpoint was trained on a synthetic rehearsal corpus"
-                  : ""}
-                {!result.domain_similarity_calibrated
-                  ? "; domain similarity is uncalibrated"
-                  : ""}
-                .
-                {result.is_fixture_checkpoint
-                  ? " This run used a demonstration checkpoint for pipeline checks only."
-                  : ""}
+            <div>
+              <p className="text-xs uppercase tracking-widest text-stone">
+                Model outputs
               </p>
-              <p className="mt-1 font-mono text-[10px] text-amber-900/80">
-                {result.checkpoint_id || result.model_version}
-                {result.checkpoint_dataset_name
-                  ? ` · ${result.checkpoint_dataset_name}@${
-                      result.checkpoint_dataset_version ?? "—"
-                    }`
-                  : ""}
-                {result.checkpoint_sha256
-                  ? ` · ${result.checkpoint_sha256.slice(0, 12)}…`
-                  : ""}
+              <p
+                className="mt-1 text-[11px] leading-relaxed text-stone"
+                data-testid="assess-score-statement"
+              >
+                {resultView.sharedScoreStatement}
               </p>
             </div>
 
-            {result.hazard_profiles.map((profile, index) => {
-              const score = scoreOf(profile);
-              const allowed = scoreAllowed(profile);
-              const showScore = allowed && score != null;
-              return (
-                <div
-                  key={profile.hazard_type}
-                  className="rounded-xl border border-meadow bg-mist px-4 py-3"
-                  data-testid={`assess-hazard-${profile.hazard_type}`}
-                >
-                  <div className="flex items-center justify-between text-sm text-bark">
-                    <span className="flex items-center gap-2">
-                      <span
-                        className="h-2 w-2 rounded-full"
-                        style={{ background: colorFor(index) }}
-                      />
-                      {profile.hazard_type}
-                    </span>
-                    <span className="font-mono text-xs" data-testid="assess-hazard-score">
-                      {showScore
-                        ? `${formatRelativeSusceptibilityScore(score)} (relative ranking)`
-                        : "score withheld"}
-                    </span>
-                  </div>
-                  {showScore && score != null && (
-                    <div
-                      className="mt-2 h-1.5 overflow-hidden rounded-full bg-meadow/50"
-                      data-testid="assess-hazard-bar"
-                      aria-hidden
-                    >
-                      <div
-                        className="h-full rounded-full transition-[width] duration-500"
-                        style={{
-                          width: `${Math.max(2, score * 100)}%`,
-                          background: colorFor(index),
-                        }}
-                      />
-                    </div>
-                  )}
-                  {!showScore && profile.reason && (
-                    <p className="mt-1 text-xs text-stone" data-testid="assess-hazard-reason">
-                      {profile.reason}
-                    </p>
-                  )}
-                  {profile.gate_status && profile.gate_status !== "evaluated" && (
-                    <p className={`mt-2 text-xs ${gateTone(profile.gate_status)}`}>
-                      Coverage: {profile.gate_status.replaceAll("_", " ")}
-                    </p>
-                  )}
-                  {(() => {
-                    const intervals = presentHazardIntervals(profile);
-                    if (intervals.kind === "unavailable") return null;
-                    return (
-                      <p
-                        className="mt-1 font-mono text-[11px] text-stone"
-                        data-testid="assess-hazard-ci"
-                      >
-                        80% CI [{intervals.ci80[0].toFixed(3)}, {intervals.ci80[1].toFixed(3)}] ·
-                        95% CI [{intervals.ci95[0].toFixed(3)}, {intervals.ci95[1].toFixed(3)}]
-                      </p>
-                    );
-                  })()}
-                  {(() => {
-                    const salience = formatGradientChannelSalience(profile);
-                    if (!salience) return null;
-                    return (
-                      <div className="mt-1 text-[11px] text-stone" data-testid="assess-hazard-drivers">
-                        <p>
-                          {salience.label}: {salience.channels}
-                        </p>
-                        <p className="mt-0.5">{salience.note}</p>
-                      </div>
-                    );
-                  })()}
+            {resultView.scores.map((score, index) => (
+              <div
+                key={score.hazardType}
+                className="rounded-xl border border-meadow bg-mist px-4 py-3"
+                data-testid={`assess-hazard-${score.hazardType}`}
+              >
+                <div className="flex items-center justify-between text-sm text-bark">
+                  <span className="flex items-center gap-2">
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ background: colorFor(index) }}
+                    />
+                    {score.hazardType}
+                  </span>
+                  <span className="font-mono text-xs" data-testid="assess-hazard-score">
+                    {score.scoreText ?? "score withheld"}
+                  </span>
                 </div>
-              );
-            })}
-            {formatUncertaintyAvailability(result.hazard_profiles) && (
+                {score.rawScore != null && (
+                  <div
+                    className="mt-2 h-1.5 overflow-hidden rounded-full bg-meadow/50"
+                    data-testid="assess-hazard-bar"
+                    aria-hidden
+                  >
+                    <div
+                      className="h-full rounded-full transition-[width] duration-500"
+                      style={{
+                        width: `${Math.max(2, score.rawScore * 100)}%`,
+                        background: colorFor(index),
+                      }}
+                    />
+                  </div>
+                )}
+                {score.scoreText == null && score.withheldReason && (
+                  <p className="mt-1 text-xs text-stone" data-testid="assess-hazard-reason">
+                    {score.withheldReason}
+                  </p>
+                )}
+                {score.coverage && (
+                  <p
+                    className={`mt-2 text-xs ${
+                      score.coverage.includes("outside training region")
+                        ? "text-amber-800"
+                        : "text-stone"
+                    }`}
+                  >
+                    {score.coverage}
+                  </p>
+                )}
+                {score.intervalText && (
+                  <p
+                    className="mt-1 font-mono text-[11px] text-stone"
+                    data-testid="assess-hazard-ci"
+                  >
+                    {score.intervalText}
+                  </p>
+                )}
+              </div>
+            ))}
+            {resultView.uncertaintyStatement && (
               <p
                 className="text-[11px] text-stone"
                 data-testid="assess-uncertainty-unavailable"
               >
-                {formatUncertaintyAvailability(result.hazard_profiles)}
+                {resultView.uncertaintyStatement}
               </p>
             )}
 
             <div className="space-y-3" data-testid="assess-conditioning">
               <div>
                 <p className="text-xs uppercase tracking-widest text-stone">
-                  Lineament &amp; overburden analytics
+                  Geological evidence
+                </p>
+                <p className="mt-1 text-[11px] leading-relaxed text-stone">
+                  Independent geological analytics, shown separately from the
+                  model outputs above. Candidate structures are not confirmed
+                  faults.
                 </p>
                 {conditioningSampleCaption(result.conditioning_features) && (
                   <p
@@ -478,6 +412,28 @@ export function AssessResultModal({
                               : ""}
                         </p>
                         <p className="mt-1 text-[11px] text-stone">{metric.usageNote}</p>
+                        {metric.key === "lineament_density" &&
+                          metric.status === "available" &&
+                          metric.valueText === "0" && (
+                            <p
+                              className="mt-1 text-[11px] text-stone"
+                              data-testid="assess-lineament-density-zero"
+                            >
+                              Zero is a measured local value (empty
+                              neighbourhood), not a substitute for missing data.
+                            </p>
+                          )}
+                        {metric.neighbourhood ? (
+                          <p className="mt-1 text-[11px] text-stone">
+                            Neighbourhood: {metric.neighbourhood} in the working
+                            projected CRS.
+                          </p>
+                        ) : null}
+                        {metric.provenance ? (
+                          <p className="mt-1 text-[11px] text-stone">
+                            Source: {metric.provenance}
+                          </p>
+                        ) : null}
                         {metric.reason ? (
                           <p className="mt-1 text-[11px] text-stone">{metric.reason}</p>
                         ) : null}
@@ -493,21 +449,64 @@ export function AssessResultModal({
               )}
             </div>
 
-            {presentAssessmentExplanation(result.explanation) ? (
-              <p className="text-xs text-stone" data-testid="assess-explanation">
-                {presentAssessmentExplanation(result.explanation)}
-              </p>
-            ) : null}
-            {result.notes.length > 0 && (
-              <details className="text-[11px] text-stone">
-                <summary>Technical notes</summary>
-                <ul className="mt-1 list-disc pl-4">
-                  {result.notes.map((note) => (
-                    <li key={note}>{note}</li>
+            {resultView.diagnostics.length > 0 && (
+              <details
+                className="text-[11px] text-stone"
+                data-testid="assess-model-diagnostics"
+              >
+                <summary className="cursor-pointer text-xs font-medium text-bark">
+                  Model diagnostics
+                </summary>
+                <p className="mt-1 leading-relaxed">
+                  Input-gradient channel rankings are heuristic channel
+                  salience only — not validated feature importance or causal
+                  attribution.
+                </p>
+                <ul className="mt-1 list-disc space-y-1 pl-4">
+                  {resultView.diagnostics.map((entry) => (
+                    <li key={entry.hazardType}>
+                      {entry.hazardType}: {entry.channels}
+                    </li>
                   ))}
                 </ul>
               </details>
             )}
+
+            <details
+              className="text-[11px] text-stone"
+              data-testid="assess-limitations-disclosure"
+            >
+              <summary className="cursor-pointer text-xs font-medium text-bark">
+                Methodology and technical provenance
+              </summary>
+              <p className="mt-1 leading-relaxed">
+                {resultView.methodologyDisclosure}
+              </p>
+              {resultView.uncertaintyTechnicalReason && (
+                <p className="mt-1 leading-relaxed">
+                  Uncertainty intervals unavailable — technical reason:{" "}
+                  {resultView.uncertaintyTechnicalReason}
+                </p>
+              )}
+              <dl className="mt-2 space-y-1">
+                {resultView.provenance.map((entry) => (
+                  <div key={entry.label} className="flex flex-wrap gap-1">
+                    <dt className="font-semibold">{entry.label}:</dt>
+                    <dd className="break-all">{entry.value}</dd>
+                  </div>
+                ))}
+              </dl>
+              {resultView.technicalNotes.length > 0 && (
+                <>
+                  <p className="mt-2 font-semibold">Technical notes</p>
+                  <ul className="mt-1 list-disc pl-4">
+                    {resultView.technicalNotes.map((note) => (
+                      <li key={note}>{note}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </details>
           </div>
         )}
 

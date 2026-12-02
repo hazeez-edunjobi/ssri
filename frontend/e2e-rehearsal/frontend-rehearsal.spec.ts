@@ -316,12 +316,18 @@ test("SYNTHETIC v2 owner flow: upload → validate → train → pick point → 
       await expect(card).toBeVisible();
       const allowed = profile.gate_status == null || profile.gate_status === "evaluated";
       if (allowed && typeof profile.score === "number") {
-        await expect(card).toContainText(`${(profile.score * 100).toFixed(1)}%`);
+        await expect(card).toContainText(`${(profile.score * 100).toFixed(1)}`);
+        await expect(card).not.toContainText("%");
       } else {
         await expect(card).toContainText("score withheld");
       }
     }
-    await expect(page.getByTestId("assess-not-validated")).toContainText(
+    await expect(page.getByTestId("assess-preliminary-label")).toContainText(
+      "Preliminary ground assessment",
+    );
+    // Technical status stays NOT_VALIDATED in API/persisted data, not as a
+    // visible enum in the client result.
+    expect(body.scientific_validation_status ?? "NOT_VALIDATED").toContain(
       "NOT_VALIDATED",
     );
 

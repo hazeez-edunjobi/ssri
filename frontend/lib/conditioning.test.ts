@@ -127,6 +127,39 @@ test("catalogue overlay values are not marked as inference inputs", () => {
   assert.match(thickness.usageNote, /geological context only/i);
 });
 
+test("catalogue metrics expose provenance and the density neighbourhood window", () => {
+  const groups = buildConditioningGroups({
+    layers: {
+      overburden_thickness: { status: "unavailable", value: null },
+      lineament_density: {
+        status: "available",
+        value: 0,
+        unit: "m_per_m2",
+        source: "geological_catalogue",
+        source_geo_id: "geo_survey1",
+        neighbourhood_window_m: 500,
+        used_in_inference: false,
+      },
+      lineament_distance: {
+        status: "available",
+        value: 240,
+        unit: "m",
+        source: "geological_catalogue",
+        source_geo_id: "geo_survey1",
+        used_in_inference: false,
+      },
+    },
+  });
+  const lineaments = groups.find((g) => g.id === "lineaments");
+  const density = lineaments?.metrics.find((m) => m.key === "lineament_density");
+  assert.equal(density?.valueText, "0");
+  assert.equal(density?.neighbourhood, "500 m × 500 m window centred on the AOI");
+  assert.match(density?.provenance ?? "", /geo_survey1/);
+  const distance = lineaments?.metrics.find((m) => m.key === "lineament_distance");
+  assert.equal(distance?.valueText, "240");
+  assert.match(distance?.provenance ?? "", /Activated geological catalogue/);
+});
+
 test("geologicalContextLines surfaces dataset-derived orientation without inventing hazards", () => {
   const lines = geologicalContextLines({
     geological_context: [
