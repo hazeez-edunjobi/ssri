@@ -161,9 +161,8 @@ class AssessmentResult:
     model_version: str = "unknown"
     spatial_output_url: str | None = None
     notes: tuple[str, ...] = (
-        "Ranking confidence bands are software heuristics only; "
-        "status remains NOT_VALIDATED. Scores are relative susceptibility rankings, "
-        "not probabilities or risk estimates.",
+        "Scores are relative susceptibility rankings, not probabilities or "
+        "calibrated risk estimates. Status remains NOT_VALIDATED.",
     )
 
     def to_dict(self) -> dict[str, Any]:

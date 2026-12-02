@@ -29,6 +29,16 @@ from ssri_model.uncertainty import (
 )
 
 
+def test_assessment_result_default_notes_have_no_confidence_band_claim() -> None:
+    from ssri_model.uncertainty import AssessmentResult
+
+    result = AssessmentResult(assessment_id="assess-notestest01", hazard_profiles=())
+    notes = " ".join(result.to_dict()["notes"])
+    assert "confidence bands" not in notes.lower()
+    assert "relative susceptibility rankings" in notes
+    assert "NOT_VALIDATED" in notes
+
+
 def _tiny_model() -> SSRIModel:
     return SSRIModel(SSRIModelConfig(base_channels=8, dropout=0.2))
 

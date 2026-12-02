@@ -1162,16 +1162,27 @@ def get_assessment_history_detail(
         "summary": summary,
         "assessment": {
             "assessment_id": data.get("assessment_id") or assessment_id,
+            "request_id": data.get("request_id"),
             "model_version": data.get("model_version"),
             "checkpoint_id": data.get("checkpoint_id"),
             "checkpoint_sha256": data.get("checkpoint_sha256"),
+            "checkpoint_dataset_name": data.get("checkpoint_dataset_name"),
+            "checkpoint_dataset_version": data.get("checkpoint_dataset_version"),
+            "is_fixture_checkpoint": data.get("is_fixture_checkpoint"),
+            "channel_schema_version": data.get("channel_schema_version"),
+            "channel_names": data.get("channel_names"),
+            "evaluation_summary": data.get("evaluation_summary"),
             "hazard_profiles": data.get("hazard_profiles"),
             "location_provenance": data.get("location_provenance"),
             "notes": data.get("notes"),
             "explanation": data.get("explanation"),
             "spatial_output_url": data.get("spatial_output_url"),
+            "spatial_output_expires_seconds": data.get(
+                "spatial_output_expires_seconds"
+            ),
             "domain_similarity_calibrated": data.get("domain_similarity_calibrated"),
             "conditioning_features": data.get("conditioning_features"),
+            "acquisition_evidence": data.get("acquisition_evidence"),
         },
         "note": (
             "Persisted assess response. Scores are relative rankings; status remains "

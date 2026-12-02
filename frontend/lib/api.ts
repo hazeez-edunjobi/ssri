@@ -414,6 +414,9 @@ export type AssessmentHistoryDetailResponse = {
   spatial_output_hazard?: string | null;
   spatial_output_crs?: string | null;
   spatial_output_georef_quality?: string | null;
+  acquisition_evidence?: Record<string, unknown> | null;
+  acquisition_evidence_path?: string | null;
+  acquisition_tensor_path?: string | null;
 };
 
 export async function listAssessmentHistory(

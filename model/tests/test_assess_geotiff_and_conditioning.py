@@ -66,6 +66,26 @@ def test_assess_returns_conditioning_and_geotiff_url(tmp_path: Path, monkeypatch
     missing = client.get("/api/v1/assess/history/assess-doesnotexist000/spatial")
     assert missing.status_code in {400, 404, 422}
 
+    # The download is a genuine georeferenced raster (not a rendered image):
+    # CRS, NoData, transform and values must survive the round trip, and the
+    # deterministic (dropout=0) band mean must match the persisted score.
+    import io
+
+    import rasterio
+
+    with rasterio.open(io.BytesIO(spatial.content)) as dataset:
+        assert str(dataset.crs) == "EPSG:4326"
+        assert dataset.nodata == -9999.0
+        assert dataset.count == 1
+        assert dataset.dtypes == ("float32",)
+        assert dataset.transform is not None
+        assert dataset.width > 0 and dataset.height > 0
+        band = dataset.read(1)
+    persisted = next(
+        p for p in body["hazard_profiles"] if p["hazard_type"] == "subsidence"
+    )
+    assert abs(float(band.mean()) - float(persisted["point_estimate"])) < 1e-4
+
 
 def test_assess_v2_stack_exposes_available_overburden(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("SSRI_API_ENVIRONMENT", "development")

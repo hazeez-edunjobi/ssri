@@ -29,6 +29,12 @@ def _write_assessment(root: Path, assessment_id: str, *, lat: float, lon: float)
         "notes": ["status remains NOT_VALIDATED"],
         "spatial_output_url": None,
         "domain_similarity_calibrated": False,
+        "request_id": "req-historytest",
+        "checkpoint_dataset_name": "SYNTHETIC-history",
+        "checkpoint_dataset_version": "0",
+        "is_fixture_checkpoint": False,
+        "channel_schema_version": "v1",
+        "channel_names": ["elevation", "slope"],
     }
     (assess_dir / "assess_response.json").write_text(
         json.dumps(payload), encoding="utf-8"
@@ -71,6 +77,13 @@ def test_assess_history_list_and_detail(tmp_path: Path, monkeypatch) -> None:
     detail_body = detail.json()
     assert detail_body["summary"]["latitude"] == 7.25
     assert detail_body["assessment"]["hazard_profiles"][0]["point_estimate"] == 0.582
+    # Provenance fields pass through from the persisted record for the
+    # detail page's collapsible technical section and PNG report.
+    assert detail_body["assessment"]["request_id"] == "req-historytest"
+    assert detail_body["assessment"]["checkpoint_dataset_name"] == "SYNTHETIC-history"
+    assert detail_body["assessment"]["channel_schema_version"] == "v1"
+    assert detail_body["assessment"]["channel_names"] == ["elevation", "slope"]
+    assert detail_body["assessment"]["is_fixture_checkpoint"] is False
 
     missing = client.get("/api/v1/assess/history/assess-doesnotexist")
     assert missing.status_code in {400, 404, 422}
