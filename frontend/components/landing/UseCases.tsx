@@ -19,7 +19,7 @@ const cases = [
   {
     icon: ShieldCheck,
     title: "Insurance & Risk Underwriting",
-    body: "Quantify subsurface hazard exposure across portfolios with calibrated probabilities and credible intervals.",
+    body: "Review relative subsurface hazard susceptibility rankings across portfolios, with model limitations and evidence stated alongside the results.",
     href: "/hazards",
     unsplash: "geology" as const,
     canopy: false,

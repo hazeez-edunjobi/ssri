@@ -15,6 +15,7 @@ import {
   HAZARD_EXPLANATIONS,
   hazardExplanation,
   PRELIMINARY_ASSESSMENT_LABEL,
+  SCORE_SCALE_EXPLANATION,
   SHARED_SCORE_STATEMENT,
   UNCERTAINTY_UNAVAILABLE_STATEMENT,
 } from "./assessResultPresentation.ts";
@@ -22,6 +23,7 @@ import {
   buildConditioningGroups,
   geologicalContextExplanations,
   geologicalContextLines,
+  geologicalOrientationStats,
 } from "./conditioning.ts";
 
 const SYNTHETIC: AssessResponse = {
@@ -277,6 +279,103 @@ describe("live assessment result presentation", () => {
       /cannot conclusively identify a rock formation/i,
     );
     assert.match(zoneExplanations[1].explanation, /not a definitive rock classification/i);
+  });
+
+  it("explains the relative score scale without probability claims", () => {
+    const view = buildAssessResultView(SYNTHETIC);
+    assert.equal(view.scoreScaleExplanation, SCORE_SCALE_EXPLANATION);
+    assert.match(
+      view.scoreScaleExplanation,
+      /Higher scores indicate a higher relative susceptibility ranking/i,
+    );
+    assert.match(
+      view.scoreScaleExplanation,
+      /do not represent the percentage likelihood of an event/i,
+    );
+    // No percent sign, no severity classes, no positive probability claim.
+    assert.ok(!view.scoreScaleExplanation.includes("%"));
+    assert.doesNotMatch(
+      view.scoreScaleExplanation,
+      /\b(low|moderate|high) (hazard|risk|severity)\b/i,
+    );
+    assert.doesNotMatch(
+      view.scoreScaleExplanation,
+      /is the probability|will occur|will happen/i,
+    );
+    // Existing disclaimer is unchanged.
+    assert.equal(view.sharedScoreStatement, SHARED_SCORE_STATEMENT);
+  });
+
+  it("formats distance in kilometres while preserving the exact measurement", () => {
+    const groups = buildConditioningGroups({
+      layers: {
+        overburden_thickness: { status: "unavailable", value: null },
+        lineament_density: { status: "available", value: 0, unit: "m_per_m2" },
+        lineament_distance: {
+          status: "available",
+          value: 6337.176,
+          unit: "m",
+          source: "geological_catalogue",
+          used_in_inference: false,
+        },
+      },
+    });
+    const distance = groups
+      .find((group) => group.id === "lineaments")
+      ?.metrics.find((metric) => metric.key === "lineament_distance");
+    assert.ok(distance);
+    assert.equal(distance.primaryValueText, "approximately 6.34 km");
+    assert.equal(distance.exactValueText, "6,337.176 m");
+    assert.equal(distance.valueText, "6337.176");
+    assert.match(distance.whatThisMeans ?? "", /not confirmed faults/i);
+    assert.match(distance.usageNote ?? "", /geological context only/i);
+  });
+
+  it("keeps circular mean and dominant rose bin as distinct statistics", () => {
+    const stats = geologicalOrientationStats({
+      geological_context: [
+        {
+          display_name: "Abeokuta TMI Sheet 260",
+          structural_orientation_theme:
+            "Candidate magnetic lineaments trend ≈ E–W (circular mean 81°) dominant rose bin 90–105° n=72",
+        },
+      ],
+    });
+    assert.equal(stats.length, 1);
+    assert.equal(stats[0].circularMeanDeg, 81);
+    assert.deepEqual(stats[0].dominantRoseBinDeg, [90, 105]);
+    assert.equal(stats[0].totalLineaments, 72);
+    // Distinct measures: the mean is not inside the dominant bin here.
+    assert.ok(
+      stats[0].circularMeanDeg < stats[0].dominantRoseBinDeg[0] ||
+        stats[0].circularMeanDeg > stats[0].dominantRoseBinDeg[1],
+    );
+    const here = dirname(fileURLToPath(import.meta.url));
+    const source = readFileSync(
+      join(here, "..", "components", "AssessResultModal.tsx"),
+      "utf8",
+    );
+    assert.match(source, /data-testid="assess-circular-mean"/);
+    assert.match(source, /data-testid="assess-dominant-rose-bin"/);
+    assert.match(source, /data-testid="assess-orientation-stats"/);
+    assert.match(source, /assess-score-scale-explanation/);
+    assert.match(source, /assess-conditioning-exact-\$\{metric\.key\}/);
+    assert.match(source, /metric\.primaryValueText/);
+  });
+
+  it("homepage no longer describes scores as event chances", () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const homepage = readFileSync(
+      join(here, "..", "components", "landing", "CorePlatform.tsx"),
+      "utf8",
+    );
+    assert.match(
+      homepage,
+      /SSRI presents relative susceptibility rankings for landslide, sinkhole, and ground settling/i,
+    );
+    assert.match(homepage, /explanations of model limitations/i);
+    assert.doesNotMatch(homepage, /higher or lower chance/i);
+    assert.doesNotMatch(homepage, /chance of landslide/i);
   });
 
   it("states uncertainty unavailability once, with the reason only in provenance", () => {

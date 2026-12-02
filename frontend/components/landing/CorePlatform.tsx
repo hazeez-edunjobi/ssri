@@ -7,7 +7,7 @@ const POINTS = [
   },
   {
     title: "Explains risk in plain language",
-    body: "Scores are turned into everyday words: higher or lower chance of landslide, sinkhole, or ground settling — with honest confidence notes.",
+    body: "SSRI presents relative susceptibility rankings for landslide, sinkhole, and ground settling, alongside clear explanations of model limitations and available evidence.",
   },
   {
     title: "Works where you already look",

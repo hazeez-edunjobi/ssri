@@ -42,7 +42,7 @@ const steps: { n: string; icon: LucideIcon; title: string; body: string }[] = [
     n: "05",
     icon: Brain,
     title: "Score the risk",
-    body: "The model estimates landslide, sinkhole, and settling chances in plain language.",
+    body: "The model produces relative susceptibility rankings for landslide, sinkhole, and ground settling, explained in plain language.",
   },
   {
     n: "06",

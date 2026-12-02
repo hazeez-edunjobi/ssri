@@ -51,6 +51,10 @@ export type ConditioningMetricView = {
   label: string;
   status: string;
   valueText: string;
+  /** Client-facing primary value (e.g. distance as approximately X.XX km), when different. */
+  primaryValueText: string | null;
+  /** Exact source measurement preserved for technical details (e.g. "6,337.176 m"). */
+  exactValueText: string | null;
   unit: string | null;
   reason: string | null;
   /** Static "What this means" educational copy for this indicator, when known. */
@@ -232,6 +236,26 @@ export function buildConditioningGroups(
           : usedInThisAssessment
             ? "Model input feature stack"
             : null;
+    // Distance reads more easily in kilometres for clients; the exact
+    // source measurement in metres is preserved alongside it, unaltered.
+    let primaryValueText: string | null = null;
+    let exactValueText: string | null = null;
+    if (
+      key === "lineament_distance" &&
+      layer.status === "available" &&
+      layer.value != null &&
+      Number.isFinite(layer.value)
+    ) {
+      const metres = layer.value;
+      primaryValueText = `approximately ${(metres / 1000).toLocaleString("en-US", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })} km`;
+      exactValueText = `${metres.toLocaleString("en-US", {
+        minimumFractionDigits: Number.isInteger(metres) ? 0 : 3,
+        maximumFractionDigits: 3,
+      })} m`;
+    }
     const neighbourhood =
       typeof layer.neighbourhood_window_m === "number" &&
       Number.isFinite(layer.neighbourhood_window_m)
@@ -245,6 +269,8 @@ export function buildConditioningGroups(
       provenance,
       neighbourhood,
       valueText: formatValue(layer),
+      primaryValueText,
+      exactValueText,
       unit:
         layer.status === "available"
           ? layer.unit ?? meta?.defaultUnit ?? null
@@ -381,4 +407,49 @@ export function geologicalContextExplanations(
   return GEOLOGICAL_CONTEXT_EXPLANATIONS.filter((entry) =>
     CONTEXT_TERM_PATTERNS[entry.term]?.test(joined),
   );
+}
+
+export type OrientationStatistics = {
+  datasetName: string;
+  /** Circular (doubled-angle) mean of undirected azimuths, degrees 0–180. */
+  circularMeanDeg: number | null;
+  /** Most frequent 15° rose sector [start, end) in degrees, when reported. */
+  dominantRoseBinDeg: [number, number] | null;
+  /** Total candidate lineaments in the survey, when reported. */
+  totalLineaments: number | null;
+};
+
+/**
+ * Split the combined orientation theme into its separate statistics.
+ * The circular mean (average direction) and the dominant rose bin (most
+ * frequent 15° sector) are different measurements and are never merged.
+ * No cardinal direction label is asserted here.
+ */
+export function geologicalOrientationStats(
+  conditioning: ConditioningFeatures,
+): OrientationStatistics[] {
+  const items =
+    conditioning?.geological_context ||
+    conditioning?.catalogue_overlay?.geological_context ||
+    [];
+  const stats: OrientationStatistics[] = [];
+  for (const item of items) {
+    const theme = item.structural_orientation_theme;
+    if (!theme) continue;
+    const meanMatch = theme.match(/circular mean\s+(\d+(?:\.\d+)?)\s*°/i);
+    const binMatch = theme.match(
+      /dominant rose bin\s+(\d+(?:\.\d+)?)\s*[–-]\s*(\d+(?:\.\d+)?)\s*°/i,
+    );
+    const totalMatch = theme.match(/\bn\s*=\s*(\d+)/i);
+    if (!meanMatch && !binMatch && !totalMatch) continue;
+    stats.push({
+      datasetName: item.display_name || item.geo_id || "catalogue dataset",
+      circularMeanDeg: meanMatch ? Number(meanMatch[1]) : null,
+      dominantRoseBinDeg: binMatch
+        ? [Number(binMatch[1]), Number(binMatch[2])]
+        : null,
+      totalLineaments: totalMatch ? Number(totalMatch[1]) : null,
+    });
+  }
+  return stats;
 }

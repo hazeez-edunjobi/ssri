@@ -4,6 +4,7 @@ import {
   buildConditioningGroups,
   conditioningSampleCaption,
   geologicalContextLines,
+  geologicalOrientationStats,
 } from "./conditioning.ts";
 
 test("buildConditioningGroups always exposes overburden and lineaments", () => {
@@ -168,6 +169,48 @@ test("NoData density does not claim a measured zero", () => {
     density?.whatThisMeans ?? "",
     /No candidate lineament length was detected/i,
   );
+});
+
+test("distance primary value uses kilometres and keeps the exact metres", () => {
+  const groups = buildConditioningGroups({
+    layers: {
+      overburden_thickness: { status: "unavailable", value: null },
+      lineament_density: { status: "unavailable", value: null },
+      lineament_distance: {
+        status: "available",
+        value: 6337.176,
+        unit: "m",
+      },
+    },
+  });
+  const distance = groups
+    .find((g) => g.id === "lineaments")
+    ?.metrics.find((m) => m.key === "lineament_distance");
+  assert.equal(distance?.primaryValueText, "approximately 6.34 km");
+  assert.equal(distance?.exactValueText, "6,337.176 m");
+  assert.equal(distance?.valueText, "6337.176");
+  // Unavailable distance never invents a kilometre value.
+  const missing = buildConditioningGroups(null)
+    .find((g) => g.id === "lineaments")
+    ?.metrics.find((m) => m.key === "lineament_distance");
+  assert.equal(missing?.primaryValueText, null);
+  assert.equal(missing?.exactValueText, null);
+});
+
+test("orientation statistics stay separate and assert no cardinal direction", () => {
+  const stats = geologicalOrientationStats({
+    geological_context: [
+      {
+        display_name: "Survey",
+        structural_orientation_theme:
+          "Candidate magnetic lineaments trend ≈ E–W (circular mean 81°) dominant rose bin 90–105° n=72",
+      },
+    ],
+  });
+  assert.equal(stats[0].circularMeanDeg, 81);
+  assert.deepEqual(stats[0].dominantRoseBinDeg, [90, 105]);
+  assert.equal(stats[0].totalLineaments, 72);
+  assert.ok(!("trendLabel" in stats[0]));
 });
 
 test("conditioningSampleCaption reports policy and cell", () => {

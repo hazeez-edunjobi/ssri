@@ -12,6 +12,7 @@ import {
   conditioningSampleCaption,
   geologicalContextExplanations,
   geologicalContextLines,
+  geologicalOrientationStats,
 } from "@/lib/conditioning";
 import { ASSESSMENT_PREVIEW_LABEL } from "@/lib/activeModelStatus";
 import { PresentationDemoProgress } from "@/components/PresentationDemoProgress";
@@ -272,6 +273,12 @@ export function AssessResultModal({
               >
                 {resultView.sharedScoreStatement}
               </p>
+              <p
+                className="mt-1 text-[11px] leading-relaxed text-stone"
+                data-testid="assess-score-scale-explanation"
+              >
+                {resultView.scoreScaleExplanation}
+              </p>
             </div>
 
             {resultView.scores.map((score, index) => (
@@ -395,6 +402,43 @@ export function AssessResultModal({
                       <li key={line}>{line}</li>
                     ))}
                   </ul>
+                  {geologicalOrientationStats(result.conditioning_features).map(
+                    (stats) => (
+                      <div
+                        key={stats.datasetName}
+                        className="mt-3 border-t border-meadow/60 pt-2"
+                        data-testid="assess-orientation-stats"
+                      >
+                        <p className="text-[10px] font-medium uppercase tracking-wide text-stone">
+                          Orientation statistics — separate measures
+                        </p>
+                        <ul className="mt-1 space-y-0.5 text-[11px] leading-relaxed text-stone">
+                          {stats.circularMeanDeg != null && (
+                            <li data-testid="assess-circular-mean">
+                              Circular mean orientation: approximately{" "}
+                              {stats.circularMeanDeg}° (average direction of the
+                              candidate lineaments, undirected 0–180°)
+                            </li>
+                          )}
+                          {stats.dominantRoseBinDeg != null && (
+                            <li data-testid="assess-dominant-rose-bin">
+                              Dominant rose bin: {stats.dominantRoseBinDeg[0]}–
+                              {stats.dominantRoseBinDeg[1]}° (most frequent 15°
+                              orientation sector — a different statistic from
+                              the circular mean)
+                            </li>
+                          )}
+                          {stats.totalLineaments != null && (
+                            <li data-testid="assess-lineament-total">
+                              Candidate lineaments in survey:{" "}
+                              {stats.totalLineaments} (candidate magnetic
+                              lineaments, not confirmed faults)
+                            </li>
+                          )}
+                        </ul>
+                      </div>
+                    ),
+                  )}
                   {geologicalContextExplanations(
                     geologicalContextLines(result.conditioning_features),
                   ).length > 0 && (
@@ -447,13 +491,23 @@ export function AssessResultModal({
                           </span>
                         </div>
                         <p className="mt-1 text-xs text-bark" data-testid={`assess-conditioning-value-${metric.key}`}>
-                          {metric.valueText}
-                          {metric.status === "available" && metric.unit
-                            ? ` · ${metric.unit}`
-                            : metric.status !== "available" && metric.unit
-                              ? ` · expected unit: ${metric.unit}`
-                              : ""}
+                          {metric.primaryValueText ?? metric.valueText}
+                          {metric.primaryValueText
+                            ? ""
+                            : metric.status === "available" && metric.unit
+                              ? ` · ${metric.unit}`
+                              : metric.status !== "available" && metric.unit
+                                ? ` · expected unit: ${metric.unit}`
+                                : ""}
                         </p>
+                        {metric.exactValueText ? (
+                          <p
+                            className="mt-0.5 font-mono text-[10px] text-stone"
+                            data-testid={`assess-conditioning-exact-${metric.key}`}
+                          >
+                            Exact measurement: {metric.exactValueText}
+                          </p>
+                        ) : null}
                         <p className="mt-1 text-[11px] text-stone">{metric.usageNote}</p>
                         {metric.whatThisMeans ? (
                           <div

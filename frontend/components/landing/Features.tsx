@@ -21,12 +21,12 @@ const features = [
   {
     icon: ShieldCheck,
     title: "Explainable Uncertainty",
-    body: "Hazard scores ship with credible intervals so engineers know how much to trust each prediction.",
+    body: "Hazard scores are relative susceptibility rankings, presented with clear statements of model limitations and whether uncertainty intervals are available.",
   },
   {
     icon: Zap,
     title: "API-First Delivery",
-    body: "Stream hazard probabilities into GIS, CAD, insurance, or planning tools via REST endpoints.",
+    body: "Stream relative hazard susceptibility rankings into GIS, CAD, insurance, or planning tools via REST endpoints.",
   },
 ];
 

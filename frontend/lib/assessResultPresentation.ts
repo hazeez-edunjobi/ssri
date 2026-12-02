@@ -20,6 +20,11 @@ export const SHARED_SCORE_STATEMENT =
   "model-generated rankings — not probabilities and not calibrated risk " +
   "estimates. No low/moderate/high classification is assigned.";
 
+export const SCORE_SCALE_EXPLANATION =
+  "Higher scores indicate a higher relative susceptibility ranking within " +
+  "the model's operating domain. They do not represent the percentage " +
+  "likelihood of an event.";
+
 export const UNCERTAINTY_UNAVAILABLE_STATEMENT =
   "Uncertainty intervals are unavailable for this model configuration.";
 
@@ -82,6 +87,8 @@ export type AssessResultView = {
   label: string;
   scores: LiveScoreView[];
   sharedScoreStatement: string;
+  /** How to read the 0–100 relative scale (higher = higher ranking only). */
+  scoreScaleExplanation: string;
   uncertaintyStatement: string | null;
   /** Stochastic-dropout technical reason for methodology/provenance only. */
   uncertaintyTechnicalReason: string | null;
@@ -222,6 +229,7 @@ export function buildAssessResultView(result: AssessResponse): AssessResultView 
     label: PRELIMINARY_ASSESSMENT_LABEL,
     scores,
     sharedScoreStatement: SHARED_SCORE_STATEMENT,
+    scoreScaleExplanation: SCORE_SCALE_EXPLANATION,
     uncertaintyStatement: anyUnavailable ? UNCERTAINTY_UNAVAILABLE_STATEMENT : null,
     uncertaintyTechnicalReason: anyUnavailable ? technicalReason : null,
     diagnostics,
