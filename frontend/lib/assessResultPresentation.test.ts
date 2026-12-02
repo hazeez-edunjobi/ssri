@@ -12,11 +12,17 @@ import { fileURLToPath } from "node:url";
 import type { AssessResponse } from "./api.ts";
 import {
   buildAssessResultView,
+  HAZARD_EXPLANATIONS,
+  hazardExplanation,
   PRELIMINARY_ASSESSMENT_LABEL,
   SHARED_SCORE_STATEMENT,
   UNCERTAINTY_UNAVAILABLE_STATEMENT,
 } from "./assessResultPresentation.ts";
-import { buildConditioningGroups } from "./conditioning.ts";
+import {
+  buildConditioningGroups,
+  geologicalContextExplanations,
+  geologicalContextLines,
+} from "./conditioning.ts";
 
 const SYNTHETIC: AssessResponse = {
   assessment_id: "assess-liveresult001",
@@ -148,6 +154,131 @@ describe("live assessment result presentation", () => {
     assert.ok(view.scores.every((score) => score.intervalText == null));
   });
 
+  it("attaches the correct hazard explanation under each score, unchanged", () => {
+    const view = buildAssessResultView(SYNTHETIC);
+    assert.deepEqual(
+      view.scores.map((score) => score.hazardType),
+      ["subsidence", "landslide", "sinkhole"],
+    );
+    // Scores themselves are untouched by the explanations.
+    assert.deepEqual(
+      view.scores.map((score) => score.scoreText),
+      ["58.8", "52.4", "48.7"],
+    );
+    const [subsidence, landslide, sinkhole] = view.scores;
+    assert.match(subsidence.explanation?.definition ?? "", /gradual sinking/i);
+    assert.match(
+      subsidence.explanation?.interpretation ?? "",
+      /relative subsidence susceptibility score/i,
+    );
+    assert.match(landslide.explanation?.definition ?? "", /downslope/i);
+    assert.match(
+      landslide.explanation?.interpretation ?? "",
+      /relative landslide susceptibility score/i,
+    );
+    assert.match(sinkhole.explanation?.definition ?? "", /localized depression/i);
+    assert.match(
+      sinkhole.explanation?.interpretation ?? "",
+      /relative sinkhole susceptibility score/i,
+    );
+    // Each explanation is bound to its own hazard, not a shared generic text.
+    assert.equal(subsidence.explanation, HAZARD_EXPLANATIONS.subsidence);
+    assert.equal(landslide.explanation, HAZARD_EXPLANATIONS.landslide);
+    assert.equal(sinkhole.explanation, HAZARD_EXPLANATIONS.sinkhole);
+    assert.equal(hazardExplanation("unknown_hazard"), null);
+  });
+
+  it("explanations explicitly distinguish rankings from probabilities", () => {
+    const view = buildAssessResultView(SYNTHETIC);
+    assert.match(
+      view.scores[0].explanation?.interpretation ?? "",
+      /not the probability that ground sinking will occur/i,
+    );
+    assert.match(
+      view.scores[1].explanation?.interpretation ?? "",
+      /experimental model ranking, not a prediction/i,
+    );
+    assert.match(
+      view.scores[2].explanation?.interpretation ?? "",
+      /not a measured probability of sinkhole formation/i,
+    );
+    assert.match(
+      view.scores[2].explanation?.interpretation ?? "",
+      /not .* evidence that an underground cavity exists/i,
+    );
+    for (const score of view.scores) {
+      assert.doesNotMatch(
+        `${score.explanation?.definition} ${score.explanation?.interpretation}`,
+        /low risk|moderate risk|high risk|% probability/i,
+      );
+      assert.ok(!score.scoreText?.includes("%"));
+    }
+  });
+
+  it("modal renders explanations, context terms, and intact provenance/actions", () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const source = readFileSync(
+      join(here, "..", "components", "AssessResultModal.tsx"),
+      "utf8",
+    );
+    // Hazard explanations are expandable and placed inside each hazard card.
+    assert.match(source, /assess-hazard-explanation-\$\{score\.hazardType\}/);
+    assert.match(source, /score\.explanation\.definition/);
+    assert.match(source, /score\.explanation\.interpretation/);
+    // "What this means" blocks for geological indicators and context terms.
+    assert.match(source, /assess-what-this-means-\$\{metric\.key\}/);
+    assert.match(source, /metric\.whatThisMeans/);
+    assert.match(source, /assess-geological-context-explanations/);
+    assert.match(source, /geologicalContextExplanations\(/);
+    assert.match(source, /What this means/);
+    // Technical provenance and downloads remain present and unchanged.
+    assert.match(source, /Methodology and technical provenance/);
+    assert.match(source, /resultView\.provenance\.map/);
+    assert.match(source, /data-testid="assess-download-report"/);
+    assert.match(source, /data-testid="assess-download-geotiff"/);
+    assert.match(source, /data-testid="assess-view-map"/);
+    assert.match(source, /downloadAssessmentReportPng/);
+    assert.match(source, /downloadAssessmentSpatialOutput/);
+  });
+
+  it("geological context explanations render without changing the data", () => {
+    const lines = geologicalContextLines(SYNTHETIC.conditioning_features);
+    const before = [...lines];
+    const explanations = geologicalContextExplanations(lines);
+    assert.deepEqual(lines, before);
+    const terms = explanations.map((entry) => entry.term);
+    assert.ok(terms.includes("Candidate magnetic lineaments"));
+    assert.ok(terms.includes("Circular mean orientation"));
+    const candidate = explanations.find(
+      (entry) => entry.term === "Candidate magnetic lineaments",
+    );
+    assert.match(
+      candidate?.explanation ?? "",
+      /require geological or field verification before being identified as faults or fractures/i,
+    );
+    assert.doesNotMatch(candidate?.explanation ?? "", /confirmed fault(?!s or fractures)/i);
+    const circular = explanations.find(
+      (entry) => entry.term === "Circular mean orientation",
+    );
+    assert.match(circular?.explanation ?? "", /circular statistics/i);
+    assert.match(circular?.explanation ?? "", /not proof of a regional fault direction/i);
+    // Terms absent from the lines are not explained.
+    assert.ok(!terms.includes("Low magnetic zones"));
+    const zoneExplanations = geologicalContextExplanations([
+      "Survey: Low magnetic zones associated with sedimentary formations",
+      "Survey: High magnetic zones associated with basement complex",
+    ]);
+    assert.deepEqual(
+      zoneExplanations.map((entry) => entry.term),
+      ["Low magnetic zones", "High magnetic zones"],
+    );
+    assert.match(
+      zoneExplanations[0].explanation,
+      /cannot conclusively identify a rock formation/i,
+    );
+    assert.match(zoneExplanations[1].explanation, /not a definitive rock classification/i);
+  });
+
   it("states uncertainty unavailability once, with the reason only in provenance", () => {
     const view = buildAssessResultView(SYNTHETIC);
     assert.equal(view.uncertaintyStatement, UNCERTAINTY_UNAVAILABLE_STATEMENT);
@@ -202,12 +333,19 @@ describe("live assessment result presentation", () => {
       "500 m × 500 m window centred on the AOI",
     );
     assert.match(density.provenance ?? "", /geo_test_survey/);
+    assert.match(density.whatThisMeans ?? "", /measured local result/i);
+    assert.match(density.whatThisMeans ?? "", /defined local search window/i);
 
     const distance = lineaments?.metrics.find(
       (metric) => metric.key === "lineament_distance",
     );
     assert.ok(distance);
     assert.equal(distance.valueText, "240");
+    assert.equal(distance.unit, "m");
+    assert.match(
+      distance.whatThisMeans ?? "",
+      /not confirmed faults or fractures/i,
+    );
     assert.match(distance.provenance ?? "", /Activated geological catalogue/);
     assert.match(distance.usageNote, /geological context only/i);
   });
@@ -222,6 +360,14 @@ describe("live assessment result presentation", () => {
     assert.notEqual(overburden.valueText, "0");
     assert.match(overburden.reason ?? "", /not overburden thickness/i);
     assert.match(overburden.reason ?? "", /No activated overburden_thickness/i);
+    assert.match(
+      overburden.whatThisMeans ?? "",
+      /No independent overburden-thickness dataset currently covers this location/i,
+    );
+    assert.match(
+      overburden.whatThisMeans ?? "",
+      /cannot be substituted for overburden thickness/i,
+    );
   });
 
   it("modal source has no duplicated explanation, no % scores, and intact actions", () => {

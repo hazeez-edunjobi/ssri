@@ -44,6 +44,15 @@ test("buildConditioningGroups always exposes overburden and lineaments", () => {
   assert.equal(overburden.status, "unavailable");
   assert.match(overburden.valueText, /Unavailable/i);
   assert.ok(!overburden.valueText.includes("0"));
+  assert.match(overburden.whatThisMeans ?? "", /Overburden is the thickness/i);
+  assert.match(
+    overburden.whatThisMeans ?? "",
+    /No independent overburden-thickness dataset currently covers this location/i,
+  );
+  assert.match(
+    overburden.whatThisMeans ?? "",
+    /Magnetic intensity measurements cannot be substituted for overburden thickness/i,
+  );
   assert.equal(overburden.supportedInProduct, true);
   assert.equal(overburden.availableAtLocation, false);
   assert.equal(overburden.usedInThisAssessment, false);
@@ -92,6 +101,73 @@ test("available values never coerce null to zero", () => {
   const thickness = groups[0].metrics[0];
   assert.equal(thickness.valueText, "12");
   assert.ok(!groups.flatMap((g) => g.metrics).some((m) => m.valueText === "0"));
+});
+
+test("measured zero density is explained as measured, distinct from NoData", () => {
+  const groups = buildConditioningGroups({
+    layers: {
+      overburden_thickness: { status: "unavailable", value: null },
+      lineament_density: {
+        status: "available",
+        value: 0,
+        unit: "m_per_m2",
+        neighbourhood_window_m: 500,
+      },
+      lineament_distance: {
+        status: "available",
+        value: 240,
+        unit: "m",
+      },
+    },
+  });
+  const lineaments = groups.find((g) => g.id === "lineaments");
+  const density = lineaments?.metrics.find((m) => m.key === "lineament_density");
+  assert.equal(density?.status, "available");
+  assert.equal(density?.valueText, "0");
+  assert.match(density?.whatThisMeans ?? "", /Lineament density describes/i);
+  assert.match(
+    density?.whatThisMeans ?? "",
+    /No candidate lineament length was detected inside the defined local search window/i,
+  );
+  assert.match(density?.whatThisMeans ?? "", /measured local result/i);
+  assert.match(
+    density?.whatThisMeans ?? "",
+    /does not mean the wider survey contains no geological structures/i,
+  );
+  // The API-provided window and unit are preserved alongside the explanation.
+  assert.equal(density?.neighbourhood, "500 m × 500 m window centred on the AOI");
+  assert.equal(density?.unit, "m_per_m2");
+
+  const distance = lineaments?.metrics.find((m) => m.key === "lineament_distance");
+  assert.equal(distance?.valueText, "240");
+  assert.equal(distance?.unit, "m");
+  assert.match(
+    distance?.whatThisMeans ?? "",
+    /nearest mapped candidate magnetic lineament/i,
+  );
+  assert.match(
+    distance?.whatThisMeans ?? "",
+    /Candidate magnetic lineaments are interpretations, not confirmed faults or fractures/i,
+  );
+});
+
+test("NoData density does not claim a measured zero", () => {
+  const groups = buildConditioningGroups({
+    layers: {
+      overburden_thickness: { status: "unavailable", value: null },
+      lineament_density: { status: "nodata", value: null },
+      lineament_distance: { status: "nodata", value: null },
+    },
+  });
+  const density = groups
+    .find((g) => g.id === "lineaments")
+    ?.metrics.find((m) => m.key === "lineament_density");
+  assert.equal(density?.status, "nodata");
+  assert.match(density?.valueText ?? "", /NoData/);
+  assert.doesNotMatch(
+    density?.whatThisMeans ?? "",
+    /No candidate lineament length was detected/i,
+  );
 });
 
 test("conditioningSampleCaption reports policy and cell", () => {

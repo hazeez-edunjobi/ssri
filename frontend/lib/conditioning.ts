@@ -53,6 +53,8 @@ export type ConditioningMetricView = {
   valueText: string;
   unit: string | null;
   reason: string | null;
+  /** Static "What this means" educational copy for this indicator, when known. */
+  whatThisMeans: string | null;
   /** Where this sample came from (catalogue dataset, feature stack, …). */
   provenance: string | null;
   /** Exact density neighbourhood definition when reported by the API. */
@@ -99,6 +101,48 @@ const EXPECTED_KEYS = [
   "lineament_density",
   "lineament_distance",
 ] as const;
+
+export const OVERBURDEN_WHAT_THIS_MEANS =
+  "Overburden is the thickness of soil, sediment, weathered material, or other unconsolidated material above underlying bedrock. It is commonly measured in metres and helps describe the depth to competent rock.";
+
+export const OVERBURDEN_UNAVAILABLE_EXPLANATION =
+  "No independent overburden-thickness dataset currently covers this location. Magnetic intensity measurements cannot be substituted for overburden thickness.";
+
+export const LINEAMENT_DENSITY_WHAT_THIS_MEANS =
+  "Lineament density describes the amount of mapped linear geological features within a defined area. It can help researchers examine the spatial concentration of interpreted structural trends.";
+
+export const LINEAMENT_DENSITY_ZERO_EXPLANATION =
+  "No candidate lineament length was detected inside the defined local search window. This is a measured local result and does not mean the wider survey contains no geological structures.";
+
+export const LINEAMENT_DISTANCE_WHAT_THIS_MEANS =
+  "This measures the distance between the selected location and the nearest mapped candidate magnetic lineament. Researchers can use it to investigate spatial relationships between interpreted geological structures and an area of interest. Candidate magnetic lineaments are interpretations, not confirmed faults or fractures.";
+
+/**
+ * Static educational copy for one conditioning indicator. The text explains
+ * the indicator in general terms only — it never changes the measured value,
+ * converts missing data to zero, or confirms a geological mechanism.
+ */
+function whatThisMeansFor(key: string, layer: ConditioningLayer): string | null {
+  if (key === "overburden_thickness") {
+    return layer.status === "available"
+      ? OVERBURDEN_WHAT_THIS_MEANS
+      : `${OVERBURDEN_WHAT_THIS_MEANS} ${OVERBURDEN_UNAVAILABLE_EXPLANATION}`;
+  }
+  if (key === "lineament_density") {
+    const measuredZero =
+      layer.status === "available" &&
+      layer.value != null &&
+      Number.isFinite(layer.value) &&
+      layer.value === 0;
+    return measuredZero
+      ? `${LINEAMENT_DENSITY_WHAT_THIS_MEANS} ${LINEAMENT_DENSITY_ZERO_EXPLANATION}`
+      : LINEAMENT_DENSITY_WHAT_THIS_MEANS;
+  }
+  if (key === "lineament_distance") {
+    return LINEAMENT_DISTANCE_WHAT_THIS_MEANS;
+  }
+  return null;
+}
 
 function formatValue(layer: ConditioningLayer): string {
   if (layer.status === "available" && layer.value != null && Number.isFinite(layer.value)) {
@@ -197,6 +241,7 @@ export function buildConditioningGroups(
       key,
       label: meta?.label ?? key,
       status: layer.status,
+      whatThisMeans: whatThisMeansFor(key, layer),
       provenance,
       neighbourhood,
       valueText: formatValue(layer),
@@ -281,4 +326,59 @@ export function geologicalContextLines(
     }
   }
   return lines;
+}
+
+export type GeologicalContextExplanation = {
+  term: string;
+  explanation: string;
+};
+
+/**
+ * Static explanations for the terms used in the geological context section.
+ * Only terms that actually appear in the rendered context lines are returned,
+ * so the explanations track the data shown and never alter it.
+ */
+export const GEOLOGICAL_CONTEXT_EXPLANATIONS: GeologicalContextExplanation[] = [
+  {
+    term: "Candidate magnetic lineaments",
+    explanation:
+      "elongated patterns interpreted from magnetic data that may indicate geological structures. They require geological or field verification before being identified as faults or fractures.",
+  },
+  {
+    term: "Circular mean orientation",
+    explanation:
+      "the average directional orientation of the extracted lineaments, calculated using circular statistics. It describes a predominant trend, not proof of a regional fault direction.",
+  },
+  {
+    term: "Low magnetic zones",
+    explanation:
+      "areas with relatively weaker magnetic responses. These may reflect differences in lithology, alteration, or geological contacts, but magnetic intensity alone cannot conclusively identify a rock formation.",
+  },
+  {
+    term: "Intermediate magnetic zones",
+    explanation:
+      "areas with intermediate magnetic responses that can help distinguish magnetic domains.",
+  },
+  {
+    term: "High magnetic zones",
+    explanation:
+      "areas with stronger magnetic responses that may be associated with magnetically susceptible rocks, including some basement lithologies. This is not a definitive rock classification.",
+  },
+];
+
+const CONTEXT_TERM_PATTERNS: Record<string, RegExp> = {
+  "Candidate magnetic lineaments": /lineament/i,
+  "Circular mean orientation": /circular mean/i,
+  "Low magnetic zones": /low magnetic/i,
+  "Intermediate magnetic zones": /intermediate magnetic/i,
+  "High magnetic zones": /high magnetic/i,
+};
+
+export function geologicalContextExplanations(
+  lines: string[],
+): GeologicalContextExplanation[] {
+  const joined = lines.join("\n");
+  return GEOLOGICAL_CONTEXT_EXPLANATIONS.filter((entry) =>
+    CONTEXT_TERM_PATTERNS[entry.term]?.test(joined),
+  );
 }

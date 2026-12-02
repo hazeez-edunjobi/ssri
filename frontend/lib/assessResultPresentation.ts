@@ -23,6 +23,43 @@ export const SHARED_SCORE_STATEMENT =
 export const UNCERTAINTY_UNAVAILABLE_STATEMENT =
   "Uncertainty intervals are unavailable for this model configuration.";
 
+export type HazardExplanation = {
+  /** Plain-language definition of the hazard itself. */
+  definition: string;
+  /** What the displayed score does — and does not — mean. */
+  interpretation: string;
+};
+
+/**
+ * Static educational copy shown under each hazard score. These explanations
+ * describe the hazard in general terms; they never imply that the underlying
+ * mechanism has been confirmed at the selected location.
+ */
+export const HAZARD_EXPLANATIONS: Record<string, HazardExplanation> = {
+  subsidence: {
+    definition:
+      "Subsidence is the gradual sinking or downward movement of the ground surface. It can occur when underground materials compact, lose support, or when cavities or weakened ground contribute to surface settlement.",
+    interpretation:
+      "The model assigns this location a relative subsidence susceptibility score within its model domain. This score is not the probability that ground sinking will occur.",
+  },
+  landslide: {
+    definition:
+      "A landslide is the movement of soil, rock, or other earth materials downslope under gravity. Slope, ground conditions, water infiltration, and geological structure can influence slope stability.",
+    interpretation:
+      "The model assigns this location a relative landslide susceptibility score. This is an experimental model ranking, not a prediction that a landslide will occur.",
+  },
+  sinkhole: {
+    definition:
+      "A sinkhole is a localized depression or collapse of the ground surface, often associated with underground cavities, dissolution of susceptible rock, or loss of support beneath the surface.",
+    interpretation:
+      "The model assigns this location a relative sinkhole susceptibility score. This is not a measured probability of sinkhole formation or evidence that an underground cavity exists.",
+  },
+};
+
+export function hazardExplanation(hazardType: string): HazardExplanation | null {
+  return HAZARD_EXPLANATIONS[hazardType.trim().toLowerCase()] ?? null;
+}
+
 export type LiveScoreView = {
   hazardType: string;
   /** 0–100 display-scale ranking text, without a percent sign. */
@@ -32,6 +69,8 @@ export type LiveScoreView = {
   coverage: string | null;
   /** Empirical intervals as ranking-scale text, only when genuinely available. */
   intervalText: string | null;
+  /** Static educational explanation for this hazard, when known. */
+  explanation: HazardExplanation | null;
 };
 
 export type LiveDiagnosticsView = {
@@ -95,6 +134,7 @@ export function buildAssessResultView(result: AssessResponse): AssessResultView 
         intervals.kind === "available"
           ? `80% interval ${intervals.ci80[0].toFixed(3)}–${intervals.ci80[1].toFixed(3)} · 95% interval ${intervals.ci95[0].toFixed(3)}–${intervals.ci95[1].toFixed(3)} (ranking scale, 0–1)`
           : null,
+      explanation: hazardExplanation(profile.hazard_type),
     };
   });
 

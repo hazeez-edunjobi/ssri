@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Download, X } from "lucide-react";
+import { Download, Info, X } from "lucide-react";
 import {
   downloadAssessmentSpatialOutput,
   type AssessResponse,
@@ -10,6 +10,7 @@ import {
 import {
   buildConditioningGroups,
   conditioningSampleCaption,
+  geologicalContextExplanations,
   geologicalContextLines,
 } from "@/lib/conditioning";
 import { ASSESSMENT_PREVIEW_LABEL } from "@/lib/activeModelStatus";
@@ -330,6 +331,23 @@ export function AssessResultModal({
                     {score.intervalText}
                   </p>
                 )}
+                {score.explanation && (
+                  <details
+                    className="mt-2 border-t border-meadow/60 pt-2"
+                    data-testid={`assess-hazard-explanation-${score.hazardType}`}
+                  >
+                    <summary className="flex cursor-pointer items-center gap-1 text-[11px] font-medium text-bark">
+                      <Info className="h-3 w-3 text-stone" aria-hidden />
+                      What this means
+                    </summary>
+                    <p className="mt-1 text-[11px] leading-relaxed text-stone">
+                      {score.explanation.definition}
+                    </p>
+                    <p className="mt-1 text-[11px] leading-relaxed text-stone">
+                      {score.explanation.interpretation}
+                    </p>
+                  </details>
+                )}
               </div>
             ))}
             {resultView.uncertaintyStatement && (
@@ -377,6 +395,31 @@ export function AssessResultModal({
                       <li key={line}>{line}</li>
                     ))}
                   </ul>
+                  {geologicalContextExplanations(
+                    geologicalContextLines(result.conditioning_features),
+                  ).length > 0 && (
+                    <div
+                      className="mt-3 border-t border-meadow/60 pt-2"
+                      data-testid="assess-geological-context-explanations"
+                    >
+                      <p className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-stone">
+                        <Info className="h-3 w-3" aria-hidden />
+                        What this means
+                      </p>
+                      <dl className="mt-1 space-y-1 text-[11px] leading-relaxed text-stone">
+                        {geologicalContextExplanations(
+                          geologicalContextLines(result.conditioning_features),
+                        ).map((entry) => (
+                          <div key={entry.term}>
+                            <dt className="inline font-semibold text-bark">
+                              {entry.term}:{" "}
+                            </dt>
+                            <dd className="inline">{entry.explanation}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </div>
+                  )}
                 </div>
               )}
               {buildConditioningGroups(result.conditioning_features).map((group) => (
@@ -412,17 +455,20 @@ export function AssessResultModal({
                               : ""}
                         </p>
                         <p className="mt-1 text-[11px] text-stone">{metric.usageNote}</p>
-                        {metric.key === "lineament_density" &&
-                          metric.status === "available" &&
-                          metric.valueText === "0" && (
-                            <p
-                              className="mt-1 text-[11px] text-stone"
-                              data-testid="assess-lineament-density-zero"
-                            >
-                              Zero is a measured local value (empty
-                              neighbourhood), not a substitute for missing data.
+                        {metric.whatThisMeans ? (
+                          <div
+                            className="mt-2 border-t border-meadow/60 pt-2"
+                            data-testid={`assess-what-this-means-${metric.key}`}
+                          >
+                            <p className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-stone">
+                              <Info className="h-3 w-3" aria-hidden />
+                              What this means
                             </p>
-                          )}
+                            <p className="mt-0.5 text-[11px] leading-relaxed text-stone">
+                              {metric.whatThisMeans}
+                            </p>
+                          </div>
+                        ) : null}
                         {metric.neighbourhood ? (
                           <p className="mt-1 text-[11px] text-stone">
                             Neighbourhood: {metric.neighbourhood} in the working
