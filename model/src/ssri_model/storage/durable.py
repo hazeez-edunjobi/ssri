@@ -439,6 +439,38 @@ def discover_remote_geological_dataset_ids(
     return sorted(ids)
 
 
+def discover_remote_assessment_ids(
+    *,
+    storage: ObjectStorage | None = None,
+) -> list[str]:
+    """List assessment ids that have ``assess_response.json`` in object storage.
+
+    Used so assess history can materialize payloads after a host restart when
+    the local FS cache is empty but R2/S3 still holds mirrored assessments.
+    Ids are restricted to the ``assess-`` prefix with path-safe characters.
+    """
+    if not is_remote_object_backend() and storage is None:
+        return []
+    errors = validate_object_storage_configuration()
+    if errors and is_remote_object_backend():
+        raise IncompleteObjectStorageConfigError("; ".join(errors))
+    store = storage or build_object_storage_from_env()
+    prefix = "assessments/"
+    ids: set[str] = set()
+    for key in store.list_prefix(prefix):
+        if not key.startswith(prefix):
+            continue
+        parts = key[len(prefix) :].split("/")
+        if len(parts) != 2 or parts[1] != "assess_response.json":
+            continue
+        assessment_id = parts[0]
+        if assessment_id.startswith("assess-") and all(
+            ch.isalnum() or ch in "-_" for ch in assessment_id
+        ):
+            ids.add(assessment_id)
+    return sorted(ids)
+
+
 def mirror_training_dataset(
     dataset_root: Path,
     dataset_id: str,

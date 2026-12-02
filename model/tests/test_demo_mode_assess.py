@@ -302,14 +302,18 @@ def test_demo_mode_false_preserves_live_acquisition_call(tmp_path: Path) -> None
         "ssri_model.api.routes.assess.load_inference_checkpoint",
         side_effect=RuntimeError("stop-after-acquire"),
     ):
-        with pytest.raises(RuntimeError, match="stop-after-acquire"):
-            client.post(
-                "/api/v1/assess",
-                json={
-                    "checkpoint": str(ckpt),
-                    "point": {"latitude": 6.52, "longitude": 3.38},
-                },
-            )
+        # Unhandled inference failures surface as the standard 500 JSON
+        # (UnhandledErrorMiddleware), never as a propagated exception or a
+        # falsely successful assessment.
+        response = client.post(
+            "/api/v1/assess",
+            json={
+                "checkpoint": str(ckpt),
+                "point": {"latitude": 6.52, "longitude": 3.38},
+            },
+        )
+        assert response.status_code == 500
+        assert response.json()["error"]["code"] == "INTERNAL_ERROR"
         acquire.assert_called_once()
 
 

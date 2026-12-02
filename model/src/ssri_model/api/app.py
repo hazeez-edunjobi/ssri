@@ -18,7 +18,7 @@ from ssri_model.api.dependencies import (
     InferenceExecutor,
     create_app_state,
 )
-from ssri_model.api.errors import register_exception_handlers
+from ssri_model.api.errors import UnhandledErrorMiddleware, register_exception_handlers
 from ssri_model.api.routes import (
     assess,
     auth_keys,
@@ -116,6 +116,10 @@ def create_app(
         openapi_url="/openapi.json" if config.docs_enabled else None,
         lifespan=lifespan,
     )
+    # Added before CORS: Starlette treats the last-added middleware as the
+    # outermost, so CORS wraps this catch-all and its converted 500 responses
+    # still carry Access-Control-Allow-Origin (see UnhandledErrorMiddleware).
+    app.add_middleware(UnhandledErrorMiddleware)
     _configure_cors(app, config)
     app.state.ssri = create_app_state(
         config,

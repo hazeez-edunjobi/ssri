@@ -103,6 +103,46 @@ def api_error_response(
     return JSONResponse(status_code=status_code, content=payload.model_dump())
 
 
+class UnhandledErrorMiddleware:
+    """Return the standard 500 JSON for unhandled errors *inside* CORS.
+
+    Starlette's ServerErrorMiddleware owns the ``Exception`` handler and sits
+    outside ``CORSMiddleware``, so its 500 responses never receive CORS
+    headers — browsers then report a misleading "blocked by CORS policy"
+    error that hides the real server failure. Converting the exception one
+    layer inside CORS keeps the honest 500 (and its CORS headers) visible.
+    Must be added to the app *before* ``CORSMiddleware`` so CORS stays outer.
+    """
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        response_started = False
+
+        async def send_wrapper(message: Any) -> None:
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        except Exception:
+            if response_started:
+                raise
+            logger.exception("Unhandled API error for %s", scope.get("path"))
+            response = api_error_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                code=ErrorCode.INTERNAL_ERROR,
+                message="An internal server error occurred.",
+            )
+            await response(scope, receive, send)
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AuthenticationError)
     async def _authentication_handler(_: Request, exc: AuthenticationError) -> JSONResponse:

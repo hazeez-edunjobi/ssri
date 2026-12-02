@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import secrets
 from datetime import datetime, timezone
@@ -44,7 +45,7 @@ from ssri_model.api.geological_conditioning_overlay import (
 from ssri_model.api.location_provenance import build_location_provenance
 from ssri_model.auth.authorization import has_permission
 from ssri_model.auth.exceptions import AuthorizationError
-from ssri_model.auth.models import AuthenticatedPrincipal, Permission
+from ssri_model.auth.models import AuthenticatedPrincipal, Permission, Role
 from ssri_model.inference.checkpoint import load_inference_checkpoint
 from ssri_model.manual_training.exceptions import ModelNotFoundError, UnsafePathError
 from ssri_model.manual_training.registry import ModelRegistry
@@ -64,6 +65,8 @@ from ssri_model.uncertainty import (
     resolve_interval_availability,
     run_mc_dropout,
 )
+
+logger = logging.getLogger(__name__)
 
 _NO_PRODUCTION_CHECKPOINT_MESSAGE = (
     "No valid production checkpoint is configured. Promote a trained "
@@ -379,7 +382,14 @@ def _persist_assessment_response(
 
         mirror_assessment_payload(assess_dir, assessment_id)
     except Exception:
-        pass
+        # The local payload is written, so the assessment still succeeds; a
+        # failed durable mirror must not fail it, but must be visible to
+        # operators — the local copy is ephemeral on hosts without a disk.
+        logger.warning(
+            "Durable mirror failed for assessment %s; only the local copy exists.",
+            assessment_id,
+            exc_info=True,
+        )
     return path
 
 
@@ -966,6 +976,101 @@ def _history_summary_from_payload(
     }
 
 
+def _materialize_remote_assessment_payloads(assessments_root: Path) -> None:
+    """Best-effort recovery of mirrored assessment payloads into the local index.
+
+    History list and detail must read the same durable record. Detail already
+    materializes ``assess_response.json`` from object storage, so listing does
+    the same for mirrored assessments missing locally (e.g. after a host
+    restart wiped an ephemeral filesystem). Failures never break listing.
+    """
+    try:
+        from ssri_model.storage.durable import (
+            assessment_object_key,
+            discover_remote_assessment_ids,
+            materialize_object_to_path,
+        )
+
+        for remote_id in discover_remote_assessment_ids():
+            try:
+                _validate_assessment_id(remote_id)
+            except Exception:
+                continue
+            payload_path = assessments_root / remote_id / "assess_response.json"
+            if payload_path.is_file():
+                continue
+            try:
+                materialize_object_to_path(
+                    assessment_object_key(remote_id, "assess_response.json"),
+                    payload_path,
+                )
+            except Exception:
+                continue
+    except Exception:
+        return
+
+
+def _assessment_owner_key_id(data: dict[str, Any] | None) -> str | None:
+    """Owner key_id recorded at persist time (``requested_by=`` note), if any."""
+    if not isinstance(data, dict):
+        return None
+    for note in data.get("notes") or []:
+        if isinstance(note, str) and note.startswith("requested_by="):
+            owner = note.split("=", 1)[1].strip()
+            return owner or None
+    return None
+
+
+def _principal_can_access_assessment(
+    principal: AuthenticatedPrincipal,
+    data: dict[str, Any] | None,
+) -> bool:
+    """User-access boundary for persisted assessments.
+
+    Admins see the full operational archive. Other principals only see
+    records they requested (owner is stored in the payload at persist time).
+    Records without a recorded owner fail closed for authenticated callers;
+    the auth-disabled local development principal (single-operator machine)
+    may still read them.
+    """
+    if principal.role == Role.ADMIN:
+        return True
+    owner = _assessment_owner_key_id(data)
+    if owner is not None:
+        return owner == principal.key_id
+    return principal.authentication_method == "disabled"
+
+
+def _load_accessible_assessment_payload(
+    assessments_root: Path,
+    assessment_id: str,
+    principal: AuthenticatedPrincipal,
+) -> dict[str, Any]:
+    """Load a persisted payload, hiding other users' records as not found."""
+    payload_path = assessments_root / assessment_id / "assess_response.json"
+    if not payload_path.is_file():
+        try:
+            from ssri_model.storage.durable import (
+                assessment_object_key,
+                materialize_object_to_path,
+            )
+
+            materialize_object_to_path(
+                assessment_object_key(assessment_id, "assess_response.json"),
+                payload_path,
+            )
+        except Exception:
+            pass
+    if not payload_path.is_file():
+        raise InvalidServiceRequestError(f"Assessment '{assessment_id}' was not found.")
+    data = json.loads(payload_path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise InvalidServiceRequestError("Assessment payload is not a JSON object.")
+    if not _principal_can_access_assessment(principal, data):
+        raise InvalidServiceRequestError(f"Assessment '{assessment_id}' was not found.")
+    return data
+
+
 @router.get("/history")
 def list_assessment_history(
     limit: int = 50,
@@ -977,20 +1082,18 @@ def list_assessment_history(
 
     This is an operational archive index — not a scientific validation log.
     """
-    del principal  # auth required; key_id not used for tenancy filtering yet
     limit = max(1, min(int(limit), 200))
     offset = max(0, int(offset))
     root = Path(service_config.output_root) / "assessments"
-    items: list[dict[str, Any]] = []
-    total = 0
+    _materialize_remote_assessment_payloads(root)
+    entries: list[dict[str, Any]] = []
     if root.is_dir():
         dirs = sorted(
             [p for p in root.iterdir() if p.is_dir() and p.name.startswith("assess-")],
             key=lambda p: p.stat().st_mtime,
             reverse=True,
         )
-        total = len(dirs)
-        for assess_dir in dirs[offset : offset + limit]:
+        for assess_dir in dirs:
             payload_path = assess_dir / "assess_response.json"
             modified_at = datetime.fromtimestamp(
                 assess_dir.stat().st_mtime, tz=timezone.utc
@@ -1000,16 +1103,28 @@ def list_assessment_history(
                 "persisted": payload_path.is_file(),
                 "modified_at": modified_at,
             }
+            data: dict[str, Any] | None = None
+            parse_error: str | None = None
             if payload_path.is_file():
                 try:
-                    data = json.loads(payload_path.read_text(encoding="utf-8"))
-                    if isinstance(data, dict):
-                        entry = _history_summary_from_payload(
-                            assess_dir.name, data, modified_at=modified_at
-                        )
+                    parsed = json.loads(payload_path.read_text(encoding="utf-8"))
+                    if isinstance(parsed, dict):
+                        data = parsed
                 except Exception as exc:  # noqa: BLE001
-                    entry["parse_error"] = str(exc)
-            items.append(entry)
+                    parse_error = str(exc)
+            # Filter before pagination so totals/pages only count records
+            # this principal may access (see _principal_can_access_assessment).
+            if not _principal_can_access_assessment(principal, data):
+                continue
+            if data is not None:
+                entry = _history_summary_from_payload(
+                    assess_dir.name, data, modified_at=modified_at
+                )
+            elif parse_error is not None:
+                entry["parse_error"] = parse_error
+            entries.append(entry)
+    total = len(entries)
+    items = entries[offset : offset + limit]
     return {
         "count": len(items),
         "total": total,
@@ -1032,28 +1147,11 @@ def get_assessment_history_detail(
     principal: AuthenticatedPrincipal = Depends(require_run_assess_rate_limited),
 ) -> dict[str, Any]:
     """Return one persisted assessment summary + available detail fields."""
-    del principal
     _validate_assessment_id(assessment_id)
     assess_dir = Path(service_config.output_root) / "assessments" / assessment_id
-    payload_path = assess_dir / "assess_response.json"
-    if not payload_path.is_file():
-        try:
-            from ssri_model.storage.durable import (
-                assessment_object_key,
-                materialize_object_to_path,
-            )
-
-            materialize_object_to_path(
-                assessment_object_key(assessment_id, "assess_response.json"),
-                payload_path,
-            )
-        except Exception:
-            pass
-    if not payload_path.is_file():
-        raise InvalidServiceRequestError(f"Assessment '{assessment_id}' was not found.")
-    data = json.loads(payload_path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict):
-        raise InvalidServiceRequestError("Assessment payload is not a JSON object.")
+    data = _load_accessible_assessment_payload(
+        Path(service_config.output_root) / "assessments", assessment_id, principal
+    )
     modified_at = datetime.fromtimestamp(
         assess_dir.stat().st_mtime, tz=timezone.utc
     ).isoformat()
@@ -1166,15 +1264,11 @@ def download_assessment_spatial(
     Prefer this over ``file://`` spatial_output_url values from local object storage,
     which browsers cannot fetch from an http(s) frontend origin.
     """
-    del principal
     _validate_assessment_id(assessment_id)
     assess_dir = Path(service_config.output_root) / "assessments" / assessment_id
-    payload_path = assess_dir / "assess_response.json"
-    if not payload_path.is_file():
-        raise InvalidServiceRequestError(f"Assessment '{assessment_id}' was not found.")
-    data = json.loads(payload_path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict):
-        raise InvalidServiceRequestError("Assessment payload is not a JSON object.")
+    data = _load_accessible_assessment_payload(
+        Path(service_config.output_root) / "assessments", assessment_id, principal
+    )
     tif_path = _resolve_assessment_geotiff(assess_dir, data)
     return FileResponse(
         path=tif_path,
@@ -1195,9 +1289,18 @@ def get_assessment_acquisition_evidence(
     principal: AuthenticatedPrincipal = Depends(require_run_assess_rate_limited),
 ) -> dict[str, Any]:
     """Authenticated acquisition evidence document (materializes from R2 when needed)."""
-    del principal
     _validate_assessment_id(assessment_id)
     assess_dir = Path(service_config.output_root) / "assessments" / assessment_id
+    if (assess_dir / "assess_response.json").is_file():
+        _load_accessible_assessment_payload(
+            Path(service_config.output_root) / "assessments", assessment_id, principal
+        )
+    elif principal.role != Role.ADMIN and principal.authentication_method != "disabled":
+        # No local payload to prove ownership: recover the mirrored payload
+        # (raises not-found when none exists) before serving evidence.
+        _load_accessible_assessment_payload(
+            Path(service_config.output_root) / "assessments", assessment_id, principal
+        )
     if not (assess_dir / "assess_response.json").is_file() and not (
         assess_dir / "acquisition" / EVIDENCE_FILENAME
     ).is_file():
@@ -1230,9 +1333,16 @@ def download_assessment_acquisition_tensor(
     principal: AuthenticatedPrincipal = Depends(require_run_assess_rate_limited),
 ) -> Response:
     """Authenticated download of the 13-channel feature_stack.npy evidence artefact."""
-    del principal
     _validate_assessment_id(assessment_id)
     root = Path(service_config.output_root)
+    if (root / "assessments" / assessment_id / "assess_response.json").is_file():
+        _load_accessible_assessment_payload(
+            root / "assessments", assessment_id, principal
+        )
+    elif principal.role != Role.ADMIN and principal.authentication_method != "disabled":
+        _load_accessible_assessment_payload(
+            root / "assessments", assessment_id, principal
+        )
     status = evidence_status_for_assessment(root, assessment_id)
     if not status.get("available") and not status.get("tensor_present"):
         raise InvalidServiceRequestError(
